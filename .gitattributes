@@ -1,0 +1,12 @@
+# Normalise line endings in the repository; let Git decide per file by default.
+* text=auto
+
+# Files read by Linux containers must keep LF endings on every OS.
+# CRLF breaks shell entrypoints and can corrupt SQL/YAML/env parsing.
+*.sh       text eol=lf
+*.sql      text eol=lf
+*.yml      text eol=lf
+*.yaml     text eol=lf
+*.env      text eol=lf
+*.conf     text eol=lf
+Dockerfile* text eol=lf
