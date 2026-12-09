@@ -1,0 +1,387 @@
+# Supabase core services for local development and the demo.
+#
+# Trimmed from the official self-hosting compose file, release
+# self-hosted/v0.8.6 (see UPSTREAM.md for the list of changes).
+#
+# Two kinds of configuration:
+#   - ${VAR}  non-secret settings, filled in by Compose from docker/stack.env
+#   - $$VAR   secrets, read inside each container at start-up from
+#             /run/stack-secrets/stack.env, which the `secrets` service
+#             generates once per clone (docker/secrets/generate.mjs)
+
+services:
+
+  # One-shot: generates this clone's secrets on first start, then exits.
+  # Every other service waits for it to finish successfully.
+  secrets:
+    image: node:24.23.0-alpine3.25
+    restart: "no"
+    environment:
+      POSTGRES_HOST: ${POSTGRES_HOST}
+      POSTGRES_PORT: ${POSTGRES_PORT}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_HOST_PORT: ${POSTGRES_HOST_PORT}
+      DASHBOARD_USERNAME: ${DASHBOARD_USERNAME}
+    volumes:
+      - stack-secrets:/run/stack-secrets
+      # Read-only, to detect a database initialised with secrets that are gone.
+      - db-data:/db-data:ro
+      - ../secrets/generate.mjs:/opt/stack-secrets/generate.mjs:ro
+    command: ["node", "/opt/stack-secrets/generate.mjs"]
+
+  # API gateway: single entry point for the browser and the app.
+  # Routes /auth/v1, /rest/v1 and /realtime/v1, and rejects requests
+  # without a valid API key. Config files are used unchanged from upstream.
+  api-gw:
+    image: envoyproxy/envoy:v1.39.6
+    restart: unless-stopped
+    depends_on:
+      secrets:
+        condition: service_completed_successfully
+    networks:
+      default:
+        aliases:
+          - envoy
+          - kong
+    # Upstream setting: keep Docker's DNS from forwarding lookups for service
+    # names that don't exist (e.g. storage, functions) to the host's DNS servers.
+    dns_opt:
+      - ndots:1
+    dns_search: .
+    healthcheck:
+      test: ["CMD-SHELL", "timeout 1 bash -c '</dev/tcp/127.0.0.1/8000'"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    ports:
+      - ${API_GW_BIND}:${API_GW_HTTP_PORT}:8000/tcp
+    volumes:
+      - stack-secrets:/run/stack-secrets:ro
+      - ./volumes/api/envoy/envoy.yaml:/etc/envoy/envoy.yaml:ro
+      - ./volumes/api/envoy/cds.yaml:/etc/envoy/cds.yaml:ro
+      - ./volumes/api/envoy/lds.template.yaml:/etc/envoy/lds.template.yaml:ro
+      - ./volumes/api/envoy/docker-entrypoint.sh:/docker-entrypoint.sh:ro
+    environment:
+      SUPABASE_PUBLISHABLE_KEY: ""
+      SUPABASE_SECRET_KEY: ""
+      ANON_KEY_ASYMMETRIC: ""
+      SERVICE_ROLE_KEY_ASYMMETRIC: ""
+      SUPABASE_PUBLIC_URL: ${SUPABASE_PUBLIC_URL}
+      DASHBOARD_USERNAME: ${DASHBOARD_USERNAME}
+    # Load secrets, then run the upstream entrypoint (which starts Envoy).
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >-
+        . /run/stack-secrets/stack.env &&
+        export ANON_KEY SERVICE_ROLE_KEY DASHBOARD_PASSWORD &&
+        exec /bin/sh /docker-entrypoint.sh
+
+  # Auth (GoTrue): sign-in, users, and issuing JWTs signed with JWT_SECRET.
+  auth:
+    image: supabase/gotrue:v2.199.0
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:9999/health"]
+      timeout: 5s
+      interval: 5s
+      retries: 3
+    depends_on:
+      secrets:
+        condition: service_completed_successfully
+      db:
+        condition: service_healthy
+    volumes:
+      - stack-secrets:/run/stack-secrets:ro
+    environment:
+      GOTRUE_API_HOST: 0.0.0.0
+      GOTRUE_API_PORT: 9999
+      API_EXTERNAL_URL: ${API_EXTERNAL_URL}
+
+      GOTRUE_DB_DRIVER: postgres
+      GOTRUE_DB_MAX_POOL_SIZE: 10
+      GOTRUE_DB_MAX_IDLE_POOL_SIZE: 10
+
+      GOTRUE_SITE_URL: ${SITE_URL}
+      GOTRUE_URI_ALLOW_LIST: ${ADDITIONAL_REDIRECT_URLS}
+      GOTRUE_DISABLE_SIGNUP: ${DISABLE_SIGNUP}
+
+      GOTRUE_JWT_ADMIN_ROLES: service_role
+      GOTRUE_JWT_AUD: authenticated
+      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
+      GOTRUE_JWT_EXP: ${JWT_EXPIRY}
+      GOTRUE_JWT_ISSUER: ${API_EXTERNAL_URL}
+
+      GOTRUE_EXTERNAL_EMAIL_ENABLED: ${ENABLE_EMAIL_SIGNUP}
+      GOTRUE_EXTERNAL_ANONYMOUS_USERS_ENABLED: ${ENABLE_ANONYMOUS_USERS}
+      GOTRUE_MAILER_AUTOCONFIRM: ${ENABLE_EMAIL_AUTOCONFIRM}
+
+      GOTRUE_SMTP_ADMIN_EMAIL: ${SMTP_ADMIN_EMAIL}
+      GOTRUE_SMTP_HOST: ${SMTP_HOST}
+      GOTRUE_SMTP_PORT: ${SMTP_PORT}
+      GOTRUE_SMTP_USER: ${SMTP_USER}
+      GOTRUE_SMTP_PASS: ${SMTP_PASS}
+      GOTRUE_SMTP_SENDER_NAME: ${SMTP_SENDER_NAME}
+      GOTRUE_MAILER_URLPATHS_INVITE: ${MAILER_URLPATHS_INVITE}
+      GOTRUE_MAILER_URLPATHS_CONFIRMATION: ${MAILER_URLPATHS_CONFIRMATION}
+      GOTRUE_MAILER_URLPATHS_RECOVERY: ${MAILER_URLPATHS_RECOVERY}
+      GOTRUE_MAILER_URLPATHS_EMAIL_CHANGE: ${MAILER_URLPATHS_EMAIL_CHANGE}
+
+      GOTRUE_EXTERNAL_PHONE_ENABLED: ${ENABLE_PHONE_SIGNUP}
+      GOTRUE_SMS_AUTOCONFIRM: ${ENABLE_PHONE_AUTOCONFIRM}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >-
+        . /run/stack-secrets/stack.env &&
+        export GOTRUE_JWT_SECRET="$$JWT_SECRET"
+        GOTRUE_DB_DATABASE_URL="postgres://supabase_auth_admin:$$POSTGRES_PASSWORD@${POSTGRES_HOST}:${POSTGRES_PORT}/${POSTGRES_DB}" &&
+        exec auth
+
+  # REST API (PostgREST): verifies the JWT, switches to the role inside it
+  # (anon / authenticated / service_role) and runs queries, so RLS applies.
+  # The image has no shell: db-uri and jwt-secret come from the generated
+  # config file; the settings below are environment variables.
+  rest:
+    image: postgrest/postgrest:v14.18
+    restart: unless-stopped
+    depends_on:
+      secrets:
+        condition: service_completed_successfully
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "postgrest", "--ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 3
+    volumes:
+      - stack-secrets:/run/stack-secrets:ro
+    environment:
+      PGRST_DB_SCHEMAS: ${PGRST_DB_SCHEMAS}
+      PGRST_DB_MAX_ROWS: ${PGRST_DB_MAX_ROWS}
+      PGRST_DB_EXTRA_SEARCH_PATH: ${PGRST_DB_EXTRA_SEARCH_PATH}
+      PGRST_DB_ANON_ROLE: anon
+      PGRST_ADMIN_SERVER_PORT: 3001
+      PGRST_ADMIN_SERVER_HOST: localhost
+      PGRST_APP_SETTINGS_JWT_EXP: ${JWT_EXPIRY}
+    command: ["postgrest", "/run/stack-secrets/postgrest.conf"]
+
+  # Realtime: streams database changes over websockets, filtered by RLS.
+  realtime:
+    # Required name: Realtime derives its tenant id ("realtime-dev") from it.
+    container_name: realtime-dev.supabase-realtime
+    image: supabase/realtime:v2.177.1
+    restart: unless-stopped
+    depends_on:
+      secrets:
+        condition: service_completed_successfully
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          ". /run/stack-secrets/stack.env && curl -sSfL --head -o /dev/null -H \"Authorization: Bearer $$ANON_KEY\" http://localhost:4000/api/tenants/realtime-dev/health"
+        ]
+      timeout: 5s
+      interval: 30s
+      retries: 3
+      start_period: 10s
+    volumes:
+      - stack-secrets:/run/stack-secrets:ro
+      - ./volumes/realtime/docker-entrypoint.sh:/docker-entrypoint.sh:ro,z
+    environment:
+      PORT: 4000
+      DB_HOST: ${POSTGRES_HOST}
+      DB_PORT: ${POSTGRES_PORT}
+      DB_USER: supabase_admin
+      DB_NAME: ${POSTGRES_DB}
+      DB_AFTER_CONNECT_QUERY: 'SET search_path TO _realtime'
+      RELEASE_COOKIE: ""
+      ERL_AFLAGS: -proto_dist inet_tcp
+      GEN_RPC_SOCKET_IP: 127.0.0.1
+      CLUSTER_STRATEGIES: ""
+      RLIMIT_NOFILE: "10000"
+      APP_NAME: realtime
+      SEED_SELF_HOST: "true"
+      RUN_JANITOR: "true"
+      DISABLE_HEALTHCHECK_LOGGING: "true"
+    # Load secrets, then run the upstream entrypoint with the image's command.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >-
+        . /run/stack-secrets/stack.env &&
+        export DB_PASSWORD="$$POSTGRES_PASSWORD" DB_ENC_KEY="$$REALTIME_DB_ENC_KEY"
+        API_JWT_SECRET="$$JWT_SECRET" METRICS_JWT_SECRET="$$JWT_SECRET"
+        SECRET_KEY_BASE="$$SECRET_KEY_BASE" &&
+        exec /bin/sh /docker-entrypoint.sh "$$@"
+      - --
+    command: ["/app/bin/server"]
+
+  # --- Optional: Supabase Studio (`docker compose --profile studio up`) ---------
+  # A database admin console. It connects as the Postgres superuser and holds
+  # the service-role key, so it bypasses row level security entirely. Reached
+  # only through the gateway at http://localhost:8000 (basic auth with
+  # DASHBOARD_USERNAME and the generated DASHBOARD_PASSWORD).
+
+  studio:
+    image: supabase/studio:2026.11.30-sha-2135b29
+    profiles: ["studio"]
+    restart: unless-stopped
+    init: true
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:3000/api/platform/profile').then((r) => {if (r.status !== 200) throw new Error(r.status)})"
+        ]
+      timeout: 10s
+      interval: 5s
+      retries: 3
+      start_period: 20s
+    depends_on:
+      secrets:
+        condition: service_completed_successfully
+      meta:
+        condition: service_healthy
+    volumes:
+      - stack-secrets:/run/stack-secrets:ro
+      # Saved SQL snippets, kept on the host in a gitignored folder.
+      - ./volumes/snippets:/app/snippets:z
+    environment:
+      HOSTNAME: "0.0.0.0"
+      STUDIO_PG_META_URL: http://meta:8080
+      POSTGRES_PORT: ${POSTGRES_PORT}
+      POSTGRES_HOST: ${POSTGRES_HOST}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER_READ_WRITE: postgres
+      PGRST_DB_SCHEMAS: ${PGRST_DB_SCHEMAS}
+      PGRST_DB_MAX_ROWS: ${PGRST_DB_MAX_ROWS}
+      PGRST_DB_EXTRA_SEARCH_PATH: ${PGRST_DB_EXTRA_SEARCH_PATH}
+      DEFAULT_ORGANIZATION_NAME: ${STUDIO_DEFAULT_ORGANIZATION}
+      DEFAULT_PROJECT_NAME: ${STUDIO_DEFAULT_PROJECT}
+      # Empty: Studio's AI assistant stays off, so no data leaves the machine.
+      OPENAI_API_KEY: ""
+      SUPABASE_URL: http://api-gw:8000
+      SUPABASE_PUBLIC_URL: ${SUPABASE_PUBLIC_URL}
+      SUPABASE_PUBLISHABLE_KEY: ""
+      SUPABASE_SECRET_KEY: ""
+      # No analytics/logging services in this stack.
+      ENABLED_FEATURES_LOGS_ALL: "false"
+      SNIPPETS_MANAGEMENT_FOLDER: /app/snippets
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >-
+        . /run/stack-secrets/stack.env &&
+        export POSTGRES_PASSWORD PG_META_CRYPTO_KEY
+        SUPABASE_ANON_KEY="$$ANON_KEY" SUPABASE_SERVICE_KEY="$$SERVICE_ROLE_KEY"
+        AUTH_JWT_SECRET="$$JWT_SECRET" &&
+        exec docker-entrypoint.sh "$$@"
+      - --
+    command: ["node", "apps/studio/server.js"]
+
+  # Postgres metadata API used by Studio (tables, columns, SQL editor).
+  meta:
+    image: supabase/postgres-meta:v0.100.1
+    profiles: ["studio"]
+    restart: unless-stopped
+    init: true
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:8080/health').then((r) => {if (r.status !== 200) throw new Error(r.status)})"
+        ]
+      timeout: 5s
+      interval: 5s
+      retries: 3
+    depends_on:
+      secrets:
+        condition: service_completed_successfully
+      db:
+        condition: service_healthy
+    volumes:
+      - stack-secrets:/run/stack-secrets:ro
+    environment:
+      PG_META_PORT: 8080
+      PG_META_DB_HOST: ${POSTGRES_HOST}
+      PG_META_DB_PORT: ${POSTGRES_PORT}
+      PG_META_DB_NAME: ${POSTGRES_DB}
+      PG_META_DB_USER: postgres
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >-
+        . /run/stack-secrets/stack.env &&
+        export PG_META_DB_PASSWORD="$$POSTGRES_PASSWORD" CRYPTO_KEY="$$PG_META_CRYPTO_KEY" &&
+        exec docker-entrypoint.sh "$$@"
+      - --
+    command: ["node", "dist/server/server.js"]
+
+  # Postgres with Supabase's roles, schemas (auth, realtime, ...) and extensions.
+  db:
+    image: supabase/postgres:17.6.1.136
+    restart: unless-stopped
+    depends_on:
+      secrets:
+        condition: service_completed_successfully
+    ports:
+      # Localhost only: for tools and tests on the host machine.
+      - 127.0.0.1:${POSTGRES_HOST_PORT}:5432
+    volumes:
+      - stack-secrets:/run/stack-secrets:ro
+      - ./volumes/db/realtime.sql:/docker-entrypoint-initdb.d/migrations/99-realtime.sql:Z
+      # Must be superuser to create event trigger. Also creates the
+      # supabase_functions_admin role that roles.sql below expects.
+      - ./volumes/db/webhooks.sql:/docker-entrypoint-initdb.d/init-scripts/98-webhooks.sql:Z
+      # Must be superuser to alter reserved role
+      - ./volumes/db/roles.sql:/docker-entrypoint-initdb.d/init-scripts/99-roles.sql:Z
+      # Initialize the database settings with JWT_EXP
+      - ./volumes/db/jwt.sql:/docker-entrypoint-initdb.d/init-scripts/99-jwt.sql:Z
+      # Named volumes instead of a bind-mounted data folder (faster and
+      # free of permission issues on Windows/macOS).
+      - db-data:/var/lib/postgresql/data
+      - db-config:/etc/postgresql-custom
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "localhost"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    environment:
+      POSTGRES_HOST: /var/run/postgresql
+      PGPORT: ${POSTGRES_PORT}
+      POSTGRES_PORT: ${POSTGRES_PORT}
+      PGDATABASE: ${POSTGRES_DB}
+      POSTGRES_DB: ${POSTGRES_DB}
+      JWT_EXP: ${JWT_EXPIRY}
+    # Load the generated password, then run the image's own entrypoint.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >-
+        . /run/stack-secrets/stack.env &&
+        export POSTGRES_PASSWORD PGPASSWORD="$$POSTGRES_PASSWORD" &&
+        exec docker-entrypoint.sh "$$@"
+      - --
+    command:
+      [
+        "postgres",
+        "-c",
+        "config_file=/etc/postgresql/postgresql.conf",
+        "-c",
+        "log_min_messages=fatal"
+      ]
+
+volumes:
+  db-data:
+  db-config:
+  # Generated secrets for this clone. Removed together with the database
+  # volumes by `docker compose down -v`.
+  stack-secrets:

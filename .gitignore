@@ -32,6 +32,10 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
+
+# Supabase Studio's saved SQL snippets (local only)
+/docker/supabase/volumes/snippets/
 
 # vercel
 .vercel

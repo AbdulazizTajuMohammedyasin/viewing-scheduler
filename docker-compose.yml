@@ -1,0 +1,7 @@
+name: viewing-scheduler
+
+include:
+  # Supabase core services. Non-secret settings come from docker/stack.env;
+  # secrets are generated per clone on first start (see docker/secrets/).
+  - path: docker/supabase/docker-compose.yml
+    env_file: docker/stack.env

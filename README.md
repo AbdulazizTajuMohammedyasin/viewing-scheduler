@@ -4,7 +4,7 @@ A web app for letting agencies to book and manage property viewings. Several age
 
 ## Status
 
-Early development. The Next.js project is set up, but none of the features below are implemented yet. This README is updated as each part is finished and tested.
+Early development. The Supabase backend runs locally in Docker and the Next.js project is set up, but none of the features below are implemented yet. This README is updated as each part is finished and tested.
 
 ## Planned features
 
@@ -25,13 +25,37 @@ Early development. The Next.js project is set up, but none of the features below
 
 ## Running locally
 
-At this stage only the Next.js app exists, so it runs directly with Node.js. Once the database and services are added, this section will be replaced by a `docker compose up` setup.
+The backend runs in Docker. The Next.js app currently runs on the host; running it in Docker as well, so that `docker compose up` starts everything, is planned.
 
-Requirements: Node.js 20.9 or newer.
+Requirements: Docker with Compose v2.20 or newer, and Node.js 20.9 or newer.
 
 ```bash
+docker compose up -d     # Postgres, Auth, REST API, Realtime and the API gateway
 npm install
+npm run env:local        # writes .env.local with this clone's keys
 npm run dev
 ```
 
-The app is then available at http://localhost:3000.
+The app is available at http://localhost:3000 and the Supabase API at http://localhost:8000. Postgres listens on localhost:54322. All ports are bound to localhost only.
+
+On first start, a one-off `secrets` container generates the passwords, JWT secret and API keys for your copy of the project and stores them in a Docker volume. No credentials are committed to the repository, and two clones never share credentials.
+
+`docker compose down` stops the stack and keeps data and credentials. `docker compose down -v` deletes both; the next start generates new credentials, so run `npm run env:local` again afterwards.
+
+### Supabase Studio (optional)
+
+Studio is not started by default. To start it:
+
+```bash
+docker compose --profile studio up -d
+```
+
+Then open http://localhost:8000 and sign in with `STUDIO_USERNAME` and `STUDIO_PASSWORD` from `.env.local`. Studio has full admin access to the database and bypasses row level security.
+
+To stop it, include the profile:
+
+```bash
+docker compose --profile studio down
+```
+
+A plain `docker compose down` only stops the default services and leaves Studio running.
