@@ -220,6 +220,29 @@ services:
       - --
     command: ["/app/bin/server"]
 
+  # One-shot: applies supabase/migrations/*.sql (each once, in order), then exits.
+  # Waits for auth, which creates the auth schema our migrations reference.
+  # Re-run after adding a migration: `npm run db:migrate` (or `docker compose up -d`).
+  migrate:
+    image: supabase/postgres:17.6.1.136
+    restart: "no"
+    depends_on:
+      secrets:
+        condition: service_completed_successfully
+      db:
+        condition: service_healthy
+      auth:
+        condition: service_healthy
+    volumes:
+      - stack-secrets:/run/stack-secrets:ro
+      - ../migrate/migrate.sh:/opt/migrate/migrate.sh:ro
+      - ../../supabase/migrations:/migrations:ro
+    environment:
+      POSTGRES_HOST: ${POSTGRES_HOST}
+      POSTGRES_PORT: ${POSTGRES_PORT}
+      POSTGRES_DB: ${POSTGRES_DB}
+    entrypoint: ["/bin/sh", "/opt/migrate/migrate.sh"]
+
   # --- Optional: Supabase Studio (`docker compose --profile studio up`) ---------
   # A database admin console. It connects as the Postgres superuser and holds
   # the service-role key, so it bypasses row level security entirely. Reached

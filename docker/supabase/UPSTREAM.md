@@ -14,6 +14,8 @@ The files in this directory are taken from the Supabase self-hosting setup:
 
 ## Changes to `docker-compose.yml`
 
+- Added two services of our own: `secrets` (generates per-clone credentials, see below) and `migrate` (applies `supabase/migrations/*.sql` with `../migrate/migrate.sh`).
+
 - Kept `db`, `auth`, `rest`, `realtime` and `api-gw`, plus `studio` and `meta` behind the optional `studio` profile. Removed `storage`, `imgproxy`, `functions` and `supavisor`.
   The gateway config still defines routes for the removed services; those paths return an error because nothing is listening.
 - **Secrets are generated per clone** instead of being read from a `.env` file. A one-shot `secrets` service (`../secrets/generate.mjs`) writes them to the `stack-secrets` volume on first start. Each service mounts that volume read-only and loads only the values it needs in a small `/bin/sh` entrypoint wrapper before running the image's original entrypoint. PostgREST has no shell, so it reads `db-uri` and `jwt-secret` from a generated config file instead.
