@@ -4,7 +4,7 @@ A web app for letting agencies to book and manage property viewings. Several age
 
 ## Status
 
-Early development. `docker compose up` starts the whole stack including the Next.js app, the database schema is in place, agency isolation is enforced and tested in the database (see [Database and security](#database-and-security)), and demo data for two agencies is created on first start. Users can sign in; admins and agents can book, move and cancel viewings in a day and week calendar that updates live across open windows, and landlords see a live list of the viewings at their properties. Applicants are emailed a link to confirm, reschedule or cancel their viewing without a login (emails go to a local fake inbox). Smart suggestions and the audit log are not implemented yet. This README is updated as each part is finished and tested.
+Early development. `docker compose up` starts the whole stack including the Next.js app, the database schema is in place, agency isolation is enforced and tested in the database (see [Database and security](#database-and-security)), and demo data for two agencies is created on first start. Users can sign in; admins and agents can book, move and cancel viewings in a day and week calendar that updates live across open windows, and landlords see a live list of the viewings at their properties. Applicants are emailed a link to confirm, reschedule or cancel their viewing without a login (emails go to a local fake inbox). Admins can read an audit log of every change. Smart suggestions are not implemented yet. This README is updated as each part is finished and tested.
 
 ## Planned features
 
@@ -95,6 +95,7 @@ Sign in at http://localhost:3000. Every page except the sign-in page needs a log
 
 - Agency admins see a calendar of every viewing in their agency and can narrow it to one agent; agents see a calendar of their own viewings (`/calendar`).
 - Landlords see the upcoming viewings at their own properties, without applicant names (`/viewings`).
+- Agency admins also see the audit log (`/audit`): who changed which viewing, how and when.
 - Opening the other role's page sends the user back to their own page.
 - Signing out ends the session in that browser only; the user's sessions on other devices stay signed in.
 
@@ -120,7 +121,7 @@ The pages only show what the database returns for that login: they do not filter
 
 Agencies share one Postgres database. Isolation between them is enforced by the database itself, so it also holds for requests that bypass the app and call the Supabase API directly.
 
-Tables: `agencies`, `profiles` (one per login, with the user's agency and role), `properties`, `agent_working_hours`, `applicants` and `viewings`. Times are stored in UTC; working hours are UK local times.
+Tables: `agencies`, `profiles` (one per login, with the user's agency and role), `properties`, `agent_working_hours`, `applicants`, `viewings` and `audit_log`. Times are stored in UTC; working hours are UK local times.
 
 How isolation works:
 
@@ -139,6 +140,17 @@ How isolation works:
 - **Live updates follow the same rules.** The calendar and the landlord's list listen for new and changed viewings through Supabase Realtime, signed in with the user's own login. Before Realtime sends a change, it checks the row against that user's row level security policies, so a browser only hears about viewings it may read: another agency's changes never reach it. On a change, the page is loaded again from the server; the change itself is only the signal. The "Live" label next to the page title shows the connection; after a dropped connection comes back, the page reloads its data once to catch up.
 
 Migrations live in `supabase/migrations` and are applied in order by a one-off `migrate` container on every `docker compose up`. A file that is already applied is skipped, and only one migration run can work at a time (Postgres advisory lock). To apply new migrations to a running stack: `npm run db:migrate`.
+
+## Audit log
+
+Every change to a viewing is written to `audit_log` by database triggers, in the same transaction as the change: booked, moved (with the time and agent before and after), cancelled, attendance confirmed, and applicant link sent. A change cannot be saved without its entry, however the database functions were called.
+
+- **Who:** the logged-in staff member by name; the applicant by name for changes made through their link (requests without a login can only change anything through the applicant-link functions); "System" for changes made directly in the database by its owner.
+- **What and when:** the time of the change, and a snapshot of the viewing (property, time, agent), so an entry stays readable after the viewing changes again.
+- **Who can read it:** agency admins, only their own agency's entries (row level security). Agents and landlords get no entries, and the `/audit` page sends them back to their own page. Requests without a login are refused.
+- **Nobody can change it:** the API allows reading only. A trigger refuses updates, deletes and `TRUNCATE` for every role, the database owner included. The one exception is deleting a whole agency, which deletes its entries with it.
+
+The `/audit` page lists the 200 most recent entries, newest first, in UK time, each linking to its viewing.
 
 ## Bookings
 
@@ -240,6 +252,14 @@ A second test pins down what a delete event contains (see [Known limitations](#k
 - an applicant action that is waiting for the viewing while staff replace its link is refused once the replacement is saved (the test holds the staff transaction open until the applicant's call is waiting);
 - a bad token is refused even when there are no viewings at all and Postgres is not allowed to use indexes, so the check does not depend on how the query is run.
 
+`tests/audit-log.test.ts` checks the audit log through the API:
+
+- staff bookings, moves and cancellations are logged under the admin's or agent's name, with the before and after time and agent;
+- a link sent by an agent is logged under the agent, and the applicant's confirm, reschedule and cancel under the applicant's name;
+- refused changes and updates that change nothing write no entry, and changes made directly in SQL are logged as "System";
+- admins read only their own agency's entries; agents and landlords read none; requests without a login are refused;
+- inserts, updates and deletes through the API are refused, also for admins, and the database owner cannot update, delete or truncate entries either.
+
 `tests/applicant-email.test.ts` is a unit test of the applicant's email: it contains the UK time (also in summer time), the address, only the agent's first name and the link, and names or addresses cannot inject HTML into it.
 
 ### Browser tests
@@ -285,7 +305,10 @@ It books on a day six weeks ahead (one day for the desktop run and another for t
 `e2e/live.spec.ts` opens three windows. It checks that:
 
 - an agent's booking and cancellation appear in the agency admin's open calendar without a reload;
-- an admin of the other agency, watching the same day, receives no change message over the WebSocket at all.
+- an admin of the other agency, watching the same day, receives no change message over the WebSocket at all;
+- a click on "Next week" still takes effect while changes keep arriving every 300 ms and the page loads slowly (3 s). Before this was fixed, a live refresh replaced the navigation that was loading, and the click was lost.
+
+`e2e/audit.spec.ts` checks that an admin who books and cancels a viewing sees "Booked", "Sent applicant link" and "Cancelled" for it on `/audit`, newest first, and that agents and landlords cannot open the page.
 
 `e2e/applicant.spec.ts` follows the applicant's side, reading the emails from Mailpit's API. It checks that:
 
@@ -303,4 +326,6 @@ The calendar, booking, auth and applicant files also check that the pages do not
 - **Deleted viewings:** Realtime cannot check a deleted row against row level security, so a delete is sent to every signed-in subscriber that listens for deletes, carrying only the viewing's id. The app never deletes viewings (cancelling is an update, and no role may delete through the API), and its pages do not listen for deletes. Deletes only happen through SQL run by the database owner, for example when removing a whole agency.
 - **Applicant links show busy times:** someone holding a valid link can ask for the free times on any date, and a refused reschedule says whether the agent or the property is busy. Together these show when that viewing's agent and property are busy, for as long as the link works. They show times only, not names, addresses or other applicants.
 - **No rate limit on applicant links:** the applicant functions can be called without a login and are not rate limited. Tokens are 32 random bytes, so trying tokens until one works is not feasible, and each call is a single indexed lookup. The two read functions (`applicant_viewing`, `applicant_free_times`) also accept GET requests, which would put the token in the URL and so in the API gateway's access log; callers should use POST, the Supabase client's default.
+- **Audit log and the database owner:** the database owner (`postgres`) cannot change entries while the protecting trigger is in place, but as the owner it could remove the trigger. The log protects against every API role, not against someone with full control of the database server.
+- **Test runs leave audit entries:** the browser tests book and cancel viewings in the demo agency and remove those viewings afterwards, but their audit entries stay, because nothing can delete them. `docker compose down -v` followed by `docker compose up` starts again with a fresh log.
 - **Applicant emails:** the applicant is emailed when a viewing is booked or moved, but not when staff cancel it. Staff are not emailed about the applicant's changes; they see them in the calendar. The email is sent while the booking request waits; if the mail server is down, the request takes about 5 seconds longer before it reports that the email failed.
