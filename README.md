@@ -4,7 +4,7 @@ A web app for letting agencies to book and manage property viewings. Several age
 
 ## Status
 
-Early development. The Supabase backend runs locally in Docker, the database schema is in place, agency isolation is enforced and tested in the database (see [Database and security](#database-and-security)), and demo data for two agencies is created on first start. The app screens and the other features below are not implemented yet. This README is updated as each part is finished and tested.
+Early development. `docker compose up` starts the whole stack including the Next.js app, the database schema is in place, agency isolation is enforced and tested in the database (see [Database and security](#database-and-security)), and demo data for two agencies is created on first start. The app itself is still a placeholder page; the app screens and the other features below are not implemented yet. This README is updated as each part is finished and tested.
 
 ## Planned features
 
@@ -21,26 +21,40 @@ Early development. The Supabase backend runs locally in Docker, the database sch
 
 - Next.js 16 (App Router) with TypeScript
 - Tailwind CSS and shadcn/ui
-- Supabase: Postgres, Auth and Realtime (not yet integrated)
+- Supabase: Postgres, Auth and Realtime (the app screens do not use them yet)
+- Docker Compose for the whole local stack, including the app
 
 ## Running locally
 
-The backend runs in Docker. The Next.js app currently runs on the host; running it in Docker as well, so that `docker compose up` starts everything, is planned.
-
-Requirements: Docker with Compose v2.20 or newer, and Node.js 22.12 or newer.
+Requirements: Docker with Compose v2.20 or newer. Ports 3000, 8000 and 54322 must be free.
 
 ```bash
-docker compose up -d     # Postgres, Auth, REST API, Realtime and the API gateway; applies migrations and creates demo data
-npm install
-npm run env:local        # writes .env.local with this clone's keys
-npm run dev
+docker compose up
 ```
+
+This starts everything: Postgres, Auth, the REST API, Realtime, the API gateway and the Next.js app. On the first run it also builds the app image, applies the database migrations and creates the demo data, which takes a few minutes. Add `-d` to run it in the background.
 
 The app is available at http://localhost:3000 and the Supabase API at http://localhost:8000. Postgres listens on localhost:54322. All ports are bound to localhost only.
 
 On first start, a one-off `secrets` container generates the passwords, JWT secret and API keys for your copy of the project and stores them in a Docker volume. No credentials are committed to the repository, and two clones never share credentials.
 
-`docker compose down` stops the stack and keeps data and credentials. `docker compose down -v` deletes both; the next start generates new credentials and fresh demo data, so run `npm run env:local` again afterwards.
+The app container receives only the public anon key from these secrets, when it starts. The browser gets the anon key and the API address from the server with each page, so they are not built into the app image and the same image works with every clone's keys. The service-role key never reaches the app container or the browser.
+
+`docker compose down` stops the stack and keeps data and credentials. `docker compose down -v` deletes both; the next start generates new credentials and fresh demo data.
+
+### Developing on the host
+
+For hot reload, run the backend in Docker and Next.js on the host. This needs Node.js 22.12 or newer.
+
+```bash
+docker compose up -d
+docker compose stop app  # frees port 3000
+npm install
+npm run env:local        # writes .env.local with this clone's keys
+npm run dev
+```
+
+Run `npm run env:local` again after `docker compose down -v`, because the keys change. Stop `npm run dev` before starting the app container again (`docker compose up -d`). If another process holds port 3000 when the container starts, Docker may start it without the port mapping, and http://localhost:3000 then does not reach it.
 
 ### Supabase Studio (optional)
 
@@ -108,9 +122,12 @@ The tests run against the local stack, not mocks, because the rules they check l
 
 ```bash
 docker compose up -d
+npm install
 npm run env:local
 npm test
 ```
+
+The tests need Node.js 22.12 or newer on the host.
 
 `tests/isolation.test.ts` creates two throwaway agencies with a user for every role, signs in as each user through the Supabase API and checks that:
 

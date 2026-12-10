@@ -5,3 +5,30 @@ include:
   # secrets are generated per clone on first start (see docker/secrets/).
   - path: docker/supabase/docker-compose.yml
     env_file: docker/stack.env
+
+services:
+  # The Next.js app at http://localhost:3000. Built from ./Dockerfile on first
+  # start; starts once the migrations and the demo data are in place.
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+      api-gw:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      # Read by docker/app/start.sh for the anon key only.
+      - stack-secrets:/run/stack-secrets:ro
+    environment:
+      # Supabase as seen by server code inside Docker, and by the browser.
+      SUPABASE_URL: http://api-gw:8000
+      SUPABASE_PUBLIC_URL: http://localhost:8000
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s

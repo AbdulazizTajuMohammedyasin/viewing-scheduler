@@ -1,0 +1,17 @@
+# Keep the image build context to what `next build` needs.
+# Local secrets and private files must never end up in the image.
+.env*
+.git
+.next
+node_modules
+tsconfig.tsbuildinfo
+*.pdf
+CLAUDE.md
+AGENTS.md
+docs
+README.md
+tests
+vitest.config.mts
+supabase
+docker/*
+!docker/app
