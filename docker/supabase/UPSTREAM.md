@@ -14,7 +14,7 @@ The files in this directory are taken from the Supabase self-hosting setup:
 
 ## Changes to `docker-compose.yml`
 
-- Added two services of our own: `secrets` (generates per-clone credentials, see below) and `migrate` (applies `supabase/migrations/*.sql` with `../migrate/migrate.sh`).
+- Added three services of our own: `secrets` (generates per-clone credentials, see below), `migrate` (applies `supabase/migrations/*.sql` with `../migrate/migrate.sh`) and `seed` (creates synthetic demo data once, with `../seed/seed.mjs`).
 
 - Kept `db`, `auth`, `rest`, `realtime` and `api-gw`, plus `studio` and `meta` behind the optional `studio` profile. Removed `storage`, `imgproxy`, `functions` and `supavisor`.
   The gateway config still defines routes for the removed services; those paths return an error because nothing is listening.

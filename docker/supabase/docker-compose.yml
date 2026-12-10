@@ -243,6 +243,28 @@ services:
       POSTGRES_DB: ${POSTGRES_DB}
     entrypoint: ["/bin/sh", "/opt/migrate/migrate.sh"]
 
+  # One-shot: creates the synthetic demo data (two agencies, a login for every
+  # role) after the migrations. Does nothing if the demo data already exists.
+  # Uses the service-role key, which stays inside Docker.
+  seed:
+    image: node:24.23.0-alpine3.25
+    restart: "no"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      auth:
+        condition: service_healthy
+      rest:
+        condition: service_healthy
+      api-gw:
+        condition: service_healthy
+    volumes:
+      - stack-secrets:/run/stack-secrets:ro
+      - ../seed/seed.mjs:/opt/seed/seed.mjs:ro
+    environment:
+      SUPABASE_INTERNAL_URL: http://api-gw:8000
+    command: ["node", "/opt/seed/seed.mjs"]
+
   # --- Optional: Supabase Studio (`docker compose --profile studio up`) ---------
   # A database admin console. It connects as the Postgres superuser and holds
   # the service-role key, so it bypasses row level security entirely. Reached
