@@ -4,7 +4,7 @@ A web app for letting agencies to book and manage property viewings. Several age
 
 ## Status
 
-Early development. The Supabase backend runs locally in Docker and the Next.js project is set up, but none of the features below are implemented yet. This README is updated as each part is finished and tested.
+Early development. The Supabase backend runs locally in Docker, the database schema is in place and agency isolation is enforced and tested in the database (see [Database and security](#database-and-security)). The app screens and the other features below are not implemented yet. This README is updated as each part is finished and tested.
 
 ## Planned features
 
@@ -27,10 +27,10 @@ Early development. The Supabase backend runs locally in Docker and the Next.js p
 
 The backend runs in Docker. The Next.js app currently runs on the host; running it in Docker as well, so that `docker compose up` starts everything, is planned.
 
-Requirements: Docker with Compose v2.20 or newer, and Node.js 20.9 or newer.
+Requirements: Docker with Compose v2.20 or newer, and Node.js 22.12 or newer.
 
 ```bash
-docker compose up -d     # Postgres, Auth, REST API, Realtime and the API gateway
+docker compose up -d     # Postgres, Auth, REST API, Realtime and the API gateway; applies database migrations
 npm install
 npm run env:local        # writes .env.local with this clone's keys
 npm run dev
@@ -59,3 +59,46 @@ docker compose --profile studio down
 ```
 
 A plain `docker compose down` only stops the default services and leaves Studio running.
+
+## Database and security
+
+Agencies share one Postgres database. Isolation between them is enforced by the database itself, so it also holds for requests that bypass the app and call the Supabase API directly.
+
+Tables: `agencies`, `profiles` (one per login, with the user's agency and role), `properties`, `agent_working_hours`, `applicants` and `viewings`. Times are stored in UTC; working hours are UK local times.
+
+How isolation works:
+
+- **Every table has an `agency_id`, and references between tables include it.** A viewing references `(agency_id, property_id)` rather than just `property_id`, so a viewing that combines one agency's property with another agency's agent or applicant cannot be stored. References that need a particular role (a viewing's agent, a property's landlord) also include the role, so a landlord cannot be stored as a viewing's agent.
+- **Table privileges.** Requests without a login get no access to any table. Logged-in users may only read; there is no direct insert, update or delete through the API. Changes will go through database functions that check the rules themselves (bookings are next).
+- **Row level security on every table.** Policies look up the logged-in user's agency and role and return only the rows that user may see:
+
+  | | Admin | Agent | Landlord |
+  |---|---|---|---|
+  | Agency, people | own agency | own agency | own profile and the agency's staff |
+  | Properties | all in agency | all in agency | own properties |
+  | Working hours, applicants | all in agency | all in agency | none |
+  | Viewings | all in agency | own viewings | viewings of own properties |
+
+  A row the user may not see behaves as if it does not exist: asking for another agency's record by its id returns nothing. A login without a profile sees nothing.
+
+Migrations live in `supabase/migrations` and are applied in order by a one-off `migrate` container on every `docker compose up`. A file that is already applied is skipped, and only one migration run can work at a time (Postgres advisory lock). To apply new migrations to a running stack: `npm run db:migrate`.
+
+## Running tests
+
+The tests run against the local stack, not mocks, because the rules they check live in the database.
+
+```bash
+docker compose up -d
+npm run env:local
+npm test
+```
+
+`tests/isolation.test.ts` creates two throwaway agencies with a user for every role, signs in as each user through the Supabase API and checks that:
+
+- every response contains only the user's own agency's rows, and asking for the other agency's rows by id or by `agency_id` returns nothing;
+- the role rules in the table above hold;
+- inserts, updates and deletes through the API are refused for every role, including attempts to change one's own role or agency;
+- requests without a login are refused for every table;
+- every table in the `public` schema has row level security enabled, so a new table without policies fails the test.
+
+It removes its data when it finishes.
