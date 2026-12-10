@@ -91,6 +91,56 @@ export async function viewingsBetween(
   return (data as unknown as ViewingRow[]).map(toSummary);
 }
 
+export interface ViewingDetail extends ViewingSummary {
+  propertyId: string;
+  applicantEmail: string | null;
+  applicantPhone: string | null;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * One viewing with the applicant's contact details, for admins and agents.
+ * Null if it does not exist or RLS hides it (another agency, or another
+ * agent's viewing): the same answer, so nothing leaks about other diaries.
+ */
+export async function viewingById(id: string): Promise<ViewingDetail | null> {
+  if (!UUID.test(id)) return null;
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("viewings")
+    .select(
+      "id, starts_at, ends_at, status, agent_id, property_id, property:properties(address_line, postcode), agent:profiles(full_name), applicant:applicants(full_name, email, phone)",
+    )
+    .eq("id", id)
+    .maybeSingle();
+  if (error) throw new Error(`Could not load the viewing: ${error.message}`);
+  if (!data) return null;
+  const row = data as unknown as ViewingRow & {
+    property_id: string;
+    applicant: { full_name: string; email: string; phone: string | null } | null;
+  };
+  return {
+    ...toSummary(row),
+    propertyId: row.property_id,
+    applicantEmail: row.applicant?.email ?? null,
+    applicantPhone: row.applicant?.phone ?? null,
+  };
+}
+
+export interface PropertyOption {
+  id: string;
+  label: string;
+}
+
+/** The agency's properties for the booking form (RLS: admins and agents see the agency's). */
+export async function agencyProperties(): Promise<PropertyOption[]> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.from("properties").select("id, address_line, postcode").order("address_line");
+  if (error) throw new Error(`Could not load properties: ${error.message}`);
+  return data.map((row) => ({ id: row.id as string, label: `${row.address_line}, ${row.postcode}` }));
+}
+
 /** The agents the user can see, by name (for an admin: every agent in the agency). */
 export async function visibleAgents(): Promise<AgentOption[]> {
   const supabase = await createSupabaseServerClient();

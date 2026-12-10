@@ -1,6 +1,7 @@
 import Link from "next/link";
+import { Plus } from "lucide-react";
 import { ViewingCard } from "@/components/calendar/viewing-card";
-import { calendarHref, cellKey } from "@/lib/calendar/calendar";
+import { calendarHref, cellKey, isFutureSlot, newViewingHref } from "@/lib/calendar/calendar";
 import type { ViewingSummary } from "@/lib/data/viewings";
 import { formatDateKey, ukDateKey, type DateKey } from "@/lib/time/uk-time";
 import { cn } from "@/lib/utils";
@@ -71,12 +72,23 @@ function WeekGrid({ dates, slots, cells, today, agentId, showAgent, tones }: Wee
             {dates.map((date) => (
               <td
                 key={date}
-                className={cn("h-10 border p-0.5 align-top", date === today && "bg-muted/40")}
+                data-slot={slot}
+                className={cn("group h-10 border p-0.5 align-top", date === today && "bg-muted/40")}
               >
                 <div className="flex flex-col gap-0.5">
                   {(cells.get(cellKey(date, slot)) ?? []).map((v) => (
                     <ViewingCard key={v.id} viewing={v} showAgent={showAgent} compact tone={tones[v.agentId]} />
                   ))}
+                  {isFutureSlot(date, slot) && (
+                    // Shown on hover or keyboard focus, so the grid stays readable.
+                    <Link
+                      href={newViewingHref({ date, time: slot, agentId })}
+                      aria-label={`Book a viewing at ${slot} on ${formatDateKey(date, "long")}`}
+                      className="flex h-5 items-center justify-center rounded text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-muted focus-visible:opacity-100"
+                    >
+                      <Plus className="size-3.5" />
+                    </Link>
+                  )}
                 </div>
               </td>
             ))}

@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { viewingHref } from "@/lib/calendar/calendar";
 import type { ViewingSummary } from "@/lib/data/viewings";
 import { formatUkTime } from "@/lib/time/uk-time";
 import { cn } from "@/lib/utils";
@@ -54,12 +56,18 @@ export function ViewingCard({
       title={description}
       data-status={v.status}
       className={cn(
-        "rounded-md border border-l-4 bg-card",
+        "relative rounded-md border border-l-4 bg-card hover:bg-muted/60",
         tone ?? "border-l-primary",
         compact ? "px-1.5 py-1 text-xs leading-tight" : "px-2.5 py-1.5 text-sm",
         cancelled && "border-dashed opacity-60",
       )}
     >
+      {/* The whole card opens the viewing; the link's name is the full description. */}
+      <Link
+        href={viewingHref(v.id)}
+        aria-label={`Open viewing: ${description}`}
+        className="absolute inset-0 rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+      />
       {compact ? (
         <>
           <p className={cn("truncate font-medium", cancelled && "line-through")}>{v.propertyAddress}</p>

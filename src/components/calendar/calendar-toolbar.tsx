@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { AgentFilter } from "@/components/calendar/agent-filter";
 import { buttonVariants } from "@/components/ui/button";
-import { calendarHref, stepDate, weekDates, type CalendarView } from "@/lib/calendar/calendar";
+import { calendarHref, newViewingHref, stepDate, weekDates, type CalendarView } from "@/lib/calendar/calendar";
 import type { AgentOption } from "@/lib/data/viewings";
 import { clockChangeBetween, formatDateKey, type DateKey } from "@/lib/time/uk-time";
 import { cn } from "@/lib/utils";
@@ -76,6 +76,10 @@ export function CalendarToolbar({
           {agents.length > 0 && (
             <AgentFilter agents={agents} selected={agentId} view={urlView} date={date} today={today} />
           )}
+          <Link href={newViewingHref({ date, agentId })} className={buttonVariants()}>
+            <Plus />
+            New viewing
+          </Link>
         </div>
       </div>
       {change && (

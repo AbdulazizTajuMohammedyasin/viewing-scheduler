@@ -4,7 +4,7 @@ A web app for letting agencies to book and manage property viewings. Several age
 
 ## Status
 
-Early development. `docker compose up` starts the whole stack including the Next.js app, the database schema is in place, agency isolation is enforced and tested in the database (see [Database and security](#database-and-security)), and demo data for two agencies is created on first start. Users can sign in; admins and agents see a day and week calendar (read-only for now), landlords a list of the viewings at their properties. Creating, moving and cancelling viewings from the calendar, live updates and the other features below are not implemented yet. This README is updated as each part is finished and tested.
+Early development. `docker compose up` starts the whole stack including the Next.js app, the database schema is in place, agency isolation is enforced and tested in the database (see [Database and security](#database-and-security)), and demo data for two agencies is created on first start. Users can sign in; admins and agents can book, move and cancel viewings in a day and week calendar, and landlords see a list of the viewings at their properties. Live updates across open windows and the other features below are not implemented yet. This README is updated as each part is finished and tested.
 
 ## Planned features
 
@@ -108,6 +108,14 @@ The pages only show what the database returns for that login: they do not filter
 - **Links:** the view, date and agent filter are part of the URL (`/calendar?view=week&date=2027-03-24`), so every view can be linked to and reloaded.
 - **Agent filter:** it only narrows what the database already allows. An agent id from another agency is ignored.
 
+### Booking, moving and cancelling
+
+- **Booking:** "New viewing", or the + next to a future half hour, opens a form filled in with that date and time. Admins choose the agent. Agents always book into their own diary, and the form shows no agent choice.
+- **Moving and cancelling:** clicking a viewing opens its page with the applicant's contact details, a form to move it (admins can also hand it to another agent), and a cancel button that asks for confirmation. Cancelled and past viewings cannot be changed.
+- **Where the rules live:** the forms call the database functions described under [Bookings](#bookings) with the user's own login, so the rules are checked there and cannot be bypassed by sending the form another way. When a change is refused, the form shows the database's reason (for example "This agent already has a viewing at that time." or "Tom Fletcher works 09:00 to 17:30 (UK time) on Tuesdays.") and keeps what was entered.
+- **Double clicks:** the submit button is disabled while a request is running, and a second identical request would be refused by the database anyway.
+- **Who can open what:** an agent who opens another agent's viewing, or an id from another agency, gets a "not found" page. Landlords cannot open the forms.
+
 ## Database and security
 
 Agencies share one Postgres database. Isolation between them is enforced by the database itself, so it also holds for requests that bypass the app and call the Supabase API directly.
@@ -187,10 +195,11 @@ They give the same results when run with the computer set to another time zone, 
 
 ### Browser tests
 
-The browser tests use Playwright and drive the running app at http://localhost:3000 with the demo accounts. Each test runs twice, in a desktop browser and on a phone-sized screen (Pixel 7).
+The browser tests use Playwright and drive the running app at http://localhost:3000 with the demo accounts. Each test runs twice, in a desktop browser and on a phone-sized screen (Pixel 7). The booking tests also connect to the database to count and remove their own viewings, so they need `.env.local` like the tests above.
 
 ```bash
 npx playwright install chromium   # once
+npm run env:local                 # if not done yet
 npm run test:e2e
 ```
 
@@ -213,4 +222,15 @@ npm run test:e2e
 - an admin sees several agents and can narrow the calendar to one;
 - each viewing sits in the row of its start time, and the seven day views together show exactly the viewings of the week.
 
-Both files also check that the pages do not scroll sideways on either screen size.
+`e2e/booking.spec.ts` books, moves and cancels viewings through the forms and checks that:
+
+- a booking from a free slot appears in that slot of the calendar;
+- double-clicking "Book viewing" creates exactly one viewing (counted in the database);
+- a taken slot and a time outside the agent's hours show the database's message, and the form keeps every field, including the chosen property and agent;
+- a moved viewing appears at its new time, and a cancelled one can no longer be moved;
+- an agent books into their own diary and gets "not found" for another agent's viewing;
+- a landlord cannot open the booking form or a viewing's page.
+
+It books on a day six weeks ahead (one day for the desktop run and another for the phone run, so the two never compete) and deletes its own viewings before each test and at the end, so the demo data stays as it was.
+
+All three files also check that the pages do not scroll sideways on either screen size.

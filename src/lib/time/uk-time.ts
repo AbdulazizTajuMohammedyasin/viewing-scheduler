@@ -120,6 +120,25 @@ export function ukMidnight(key: DateKey): Date {
   return new Date(asUtc - ukOffsetMinutes(new Date(guess)) * 60_000);
 }
 
+/**
+ * The instant a UK wall-clock time happens, e.g. ("2027-03-28", "10:00") →
+ * 09:00 UTC (BST) and ("2027-03-27", "10:00") → 10:00 UTC (GMT). The hour the
+ * clocks skip or repeat (01:00–02:00 on a change night) has no single answer;
+ * it is outside any working hours, and the database refuses such bookings.
+ */
+export function ukInstant(key: DateKey, time: string): Date {
+  const [y, m, d] = splitKey(key);
+  const [h, min] = time.split(":").map(Number);
+  const asUtc = Date.UTC(y, m - 1, d, h, min);
+  const guess = asUtc - ukOffsetMinutes(new Date(asUtc)) * 60_000;
+  return new Date(asUtc - ukOffsetMinutes(new Date(guess)) * 60_000);
+}
+
+/** "HH:MM" on the half-hour grid, e.g. from a form. */
+export function parseHalfHour(value: string | undefined | null): string | null {
+  return value && /^([01]\d|2[0-3]):(00|30)$/.test(value) ? value : null;
+}
+
 /** The instants from UK midnight at the start of `key` to UK midnight `days` later. */
 export function ukDayRange(key: DateKey, days = 1): { from: Date; to: Date } {
   return { from: ukMidnight(key), to: ukMidnight(addDays(key, days)) };

@@ -4,7 +4,15 @@ import { DayView } from "@/components/calendar/day-view";
 import { agentTones } from "@/components/calendar/viewing-card";
 import { WeekView } from "@/components/calendar/week-view";
 import { requireUser } from "@/lib/auth/current-user";
-import { groupByCell, halfHourSlots, readCalendarParams, weekDates, type CalendarView } from "@/lib/calendar/calendar";
+import {
+  groupByCell,
+  halfHourSlots,
+  NOTICES,
+  readCalendarParams,
+  readNotice,
+  weekDates,
+  type CalendarView,
+} from "@/lib/calendar/calendar";
 import { viewingsBetween, visibleAgents } from "@/lib/data/viewings";
 import { ukDayRange, ukToday } from "@/lib/time/uk-time";
 
@@ -20,7 +28,9 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
   const user = await requireUser(["admin", "agent"]);
   const today = ukToday();
   const agents = user.role === "admin" ? await visibleAgents() : [];
-  const state = readCalendarParams(await searchParams, today, agents.map((a) => a.id));
+  const params = await searchParams;
+  const state = readCalendarParams(params, today, agents.map((a) => a.id));
+  const notice = readNotice(params);
 
   // One query for the whole Monday–Sunday week; the day view uses its part.
   const dates = weekDates(state.date);
@@ -43,7 +53,14 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
     />
   );
   const day = (
-    <DayView date={state.date} slots={slots} cells={cells} showAgent={showAgent} tones={tones} />
+    <DayView
+      date={state.date}
+      slots={slots}
+      cells={cells}
+      showAgent={showAgent}
+      tones={tones}
+      agentId={state.agentId}
+    />
   );
   const week = (
     <WeekView
@@ -64,6 +81,11 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
         <h1 className="text-xl font-semibold">{user.role === "admin" ? "Agency viewings" : "My viewings"}</h1>
         <p className="text-sm text-muted-foreground">All times are UK time.</p>
       </div>
+      {notice && (
+        <p role="status" className="rounded-md bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-900">
+          {NOTICES[notice]}
+        </p>
+      )}
       {state.view === null ? (
         <>
           <div className="flex flex-col gap-4 md:hidden">

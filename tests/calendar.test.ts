@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  afterChangeHref,
+  hasStarted,
+  isFutureSlot,
+  newViewingHref,
+  readNotice,
   calendarHref,
   cellKey,
   groupByCell,
@@ -33,6 +38,25 @@ describe("calendar URL", () => {
     expect(href).toBe(`/calendar?view=day&date=2027-03-28&agent=${AGENT}`);
     const params = Object.fromEntries(new URL(href, "http://x").searchParams);
     expect(readCalendarParams(params, TODAY, [AGENT])).toEqual({ view: "day", date: "2027-03-28", agentId: AGENT });
+  });
+
+  it("links to the booking form and back to the changed day with a confirmation", () => {
+    expect(newViewingHref({ date: "2027-03-28", time: "10:00", agentId: AGENT })).toBe(
+      `/calendar/new?date=2027-03-28&time=10%3A00&agent=${AGENT}`,
+    );
+    expect(newViewingHref({ date: TODAY })).toBe(`/calendar/new?date=${TODAY}`);
+    expect(afterChangeHref("2027-03-28", "moved", TODAY)).toBe("/calendar?view=day&date=2027-03-28&notice=moved");
+    expect(readNotice({ notice: "cancelled" })).toBe("cancelled");
+    expect(readNotice({ notice: "<script>" })).toBeNull();
+    expect(readNotice({ notice: "toString" })).toBeNull();
+  });
+
+  it("offers booking only for future slots, judged in UK time", () => {
+    const now = new Date("2027-03-28T09:15:00Z"); // 10:15 BST on the spring clock-change Sunday
+    expect(isFutureSlot("2027-03-28", "10:00", now)).toBe(false);
+    expect(isFutureSlot("2027-03-28", "10:30", now)).toBe(true);
+    expect(hasStarted("2027-03-28T09:00:00Z", now)).toBe(true);
+    expect(hasStarted("2027-03-28T09:30:00Z", now)).toBe(false);
   });
 
   it("steps a day in the day view and a week in the week view", () => {

@@ -5,9 +5,11 @@ import {
   formatDateKey,
   formatUkTime,
   parseDateKey,
+  parseHalfHour,
   startOfWeek,
   ukDateKey,
   ukDayRange,
+  ukInstant,
   ukMidnight,
   ukOffsetMinutes,
   weekdayIndex,
@@ -65,6 +67,28 @@ describe("UK date and time of an instant", () => {
   it("puts a viewing just after UK midnight in summer on the next UK date", () => {
     expect(ukDateKey("2027-06-30T23:30:00Z")).toBe("2027-07-01");
     expect(ukDateKey("2027-12-31T23:30:00Z")).toBe("2027-12-31");
+  });
+
+  it("turns a UK date and time from a form into the right instant on both sides of a change", () => {
+    expect(ukInstant("2027-03-27", "10:00").toISOString()).toBe("2027-03-27T10:00:00.000Z");
+    expect(ukInstant("2027-03-28", "10:00").toISOString()).toBe("2027-03-28T09:00:00.000Z");
+    expect(ukInstant("2027-10-30", "10:00").toISOString()).toBe("2027-10-30T09:00:00.000Z");
+    expect(ukInstant("2027-10-31", "10:00").toISOString()).toBe("2027-10-31T10:00:00.000Z");
+    expect(ukInstant("2027-07-01", "00:30").toISOString()).toBe("2027-06-30T23:30:00.000Z");
+    // Round trip: the instant reads back as the same UK date and time.
+    for (const [date, time] of [["2027-03-28", "17:30"], ["2027-10-31", "08:00"], ["2027-01-12", "09:30"]]) {
+      const instant = ukInstant(date, time);
+      expect([ukDateKey(instant), formatUkTime(instant)]).toEqual([date, time]);
+    }
+  });
+
+  it("accepts only half-hour times from a form", () => {
+    expect(parseHalfHour("09:30")).toBe("09:30");
+    expect(parseHalfHour("23:00")).toBe("23:00");
+    expect(parseHalfHour("09:15")).toBeNull();
+    expect(parseHalfHour("24:00")).toBeNull();
+    expect(parseHalfHour("9:30")).toBeNull();
+    expect(parseHalfHour(null)).toBeNull();
   });
 
   it("does not depend on the computer's own time zone", () => {

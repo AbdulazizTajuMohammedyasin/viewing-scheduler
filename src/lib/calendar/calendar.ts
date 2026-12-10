@@ -4,7 +4,15 @@
  * Viewings are placed by their UK date and UK start time ("09:30"), which is
  * what people read on the page, also in the weeks the clocks change.
  */
-import { addDays, formatUkTime, parseDateKey, startOfWeek, ukDateKey, type DateKey } from "@/lib/time/uk-time";
+import {
+  addDays,
+  formatUkTime,
+  parseDateKey,
+  startOfWeek,
+  ukDateKey,
+  ukInstant,
+  type DateKey,
+} from "@/lib/time/uk-time";
 
 export type CalendarView = "day" | "week";
 
@@ -22,8 +30,52 @@ export interface PlacedViewing {
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
-function first(value: string | string[] | undefined): string | undefined {
+/** A search parameter's first value. */
+export function first(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
+}
+
+/** Link to the booking form, filled in with a date, time and agent where known. */
+export function newViewingHref(prefill: { date: DateKey; time?: string; agentId?: string | null }): string {
+  const params = new URLSearchParams({ date: prefill.date });
+  if (prefill.time) params.set("time", prefill.time);
+  if (prefill.agentId) params.set("agent", prefill.agentId);
+  return `/calendar/new?${params}`;
+}
+
+/** True once the viewing's start time has passed (it can then no longer be changed). */
+export function hasStarted(startsAt: string, now: Date = new Date()): boolean {
+  return new Date(startsAt).getTime() <= now.getTime();
+}
+
+/** True if a half-hour slot on a UK date is still in the future (so it can be booked). */
+export function isFutureSlot(date: DateKey, slot: string, now: Date = new Date()): boolean {
+  return ukInstant(date, slot).getTime() > now.getTime();
+}
+
+/** Link to one viewing's page (details, move, cancel). */
+export function viewingHref(id: string): string {
+  return `/calendar/viewings/${id}`;
+}
+
+/** Confirmation after a change, shown once on the calendar the user is sent back to. */
+export const NOTICES = {
+  booked: "Viewing booked.",
+  moved: "Viewing moved.",
+  cancelled: "Viewing cancelled.",
+} as const;
+export type Notice = keyof typeof NOTICES;
+
+export function readNotice(params: SearchParams): Notice | null {
+  const value = first(params.notice);
+  // Object.hasOwn, not `in`: "toString" is `in` every object.
+  return value && Object.hasOwn(NOTICES, value) ? (value as Notice) : null;
+}
+
+/** The day view of `date` with a confirmation, where the user lands after a change. */
+export function afterChangeHref(date: DateKey, notice: Notice, today: DateKey): string {
+  const href = calendarHref({ view: "day", date, agentId: null }, today);
+  return `${href}${href.includes("?") ? "&" : "?"}notice=${notice}`;
 }
 
 /**

@@ -18,6 +18,16 @@ export async function signIn(page: Page, email: string, password = DEMO_PASSWORD
 }
 
 /**
+ * Signs in and waits until the app has left the sign-in page, so the session
+ * cookie is set before the test opens another page (otherwise that request
+ * can overtake the sign-in and be redirected to /login).
+ */
+export async function signInAs(page: Page, email: string) {
+  await signIn(page, email);
+  await expect(page).not.toHaveURL(/\/login$/);
+}
+
+/**
  * Opens the week view on the demo data: the seed puts it in the week it ran
  * (the next week if it ran at a weekend), so try this week, then next week.
  * `query` is added to the URL, e.g. "&agent=…".
