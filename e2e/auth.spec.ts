@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { DEMO, expectNoHorizontalScroll, signIn } from "./helpers";
+import { DEMO, expectNoHorizontalScroll, openWeekWithViewings, signIn, viewingLabels } from "./helpers";
 
 test("visitors without a login are sent to the sign-in page", async ({ page }) => {
   await page.goto("/calendar");
@@ -31,9 +31,12 @@ test("an agent sees their own diary and cannot open the landlord page", async ({
   await signIn(page, DEMO.agent);
   await expect(page).toHaveURL(/\/calendar$/);
   await expect(page.getByRole("heading", { name: "My viewings" })).toBeVisible();
-  // Every listed viewing is Tom's.
-  const agents = await page.locator("li p.text-muted-foreground").allTextContents();
-  for (const line of agents) expect(line).toContain("Tom Fletcher");
+  // Every viewing in the week is Tom's, and there is no agent filter.
+  await openWeekWithViewings(page);
+  const labels = await viewingLabels(page);
+  expect(labels.length).toBeGreaterThan(0);
+  for (const label of labels) expect(label).toContain("agent Tom Fletcher");
+  await expect(page.getByRole("combobox", { name: "Agent" })).toHaveCount(0);
   await page.goto("/viewings");
   await expect(page).toHaveURL(/\/calendar$/);
 });
@@ -47,6 +50,26 @@ test("a landlord sees viewings of their properties without applicant names, and 
   await page.goto("/calendar");
   await expect(page).toHaveURL(/\/viewings$/);
   await expectNoHorizontalScroll(page);
+});
+
+test("signing out in one browser leaves the user's other sessions signed in", async ({ browser }) => {
+  // Two pages from `browser.newPage()` have separate cookies, like two devices.
+  // A user no other test signs out, so the tests cannot interfere with each other.
+  const laptop = await browser.newPage();
+  const phone = await browser.newPage();
+  await signIn(laptop, DEMO.otherAgencyAdmin);
+  await expect(laptop).toHaveURL(/\/calendar$/);
+  await signIn(phone, DEMO.otherAgencyAdmin);
+  await expect(phone).toHaveURL(/\/calendar$/);
+
+  await phone.getByRole("button", { name: "Sign out" }).click();
+  await expect(phone).toHaveURL(/\/login$/);
+
+  await laptop.reload();
+  await expect(laptop).toHaveURL(/\/calendar$/);
+  await expect(laptop.getByText("Elmfield Estates")).toBeVisible();
+  await laptop.close();
+  await phone.close();
 });
 
 test("signing out ends the session", async ({ page }) => {

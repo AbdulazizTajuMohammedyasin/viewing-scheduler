@@ -29,8 +29,12 @@ export async function login(_previous: LoginState, formData: FormData): Promise<
   redirect("/");
 }
 
+/**
+ * Signs out this browser only. Supabase's default ("global") would end the
+ * user's sessions on every device too.
+ */
 export async function logout(): Promise<void> {
   const supabase = await createSupabaseServerClient();
-  await supabase.auth.signOut();
+  await supabase.auth.signOut({ scope: "local" });
   redirect("/login");
 }

@@ -4,7 +4,7 @@ A web app for letting agencies to book and manage property viewings. Several age
 
 ## Status
 
-Early development. `docker compose up` starts the whole stack including the Next.js app, the database schema is in place, agency isolation is enforced and tested in the database (see [Database and security](#database-and-security)), and demo data for two agencies is created on first start. Users can sign in and see a list of the upcoming viewings their role allows; the calendar and the other features below are not implemented yet. This README is updated as each part is finished and tested.
+Early development. `docker compose up` starts the whole stack including the Next.js app, the database schema is in place, agency isolation is enforced and tested in the database (see [Database and security](#database-and-security)), and demo data for two agencies is created on first start. Users can sign in; admins and agents see a day and week calendar (read-only for now), landlords a list of the viewings at their properties. Creating, moving and cancelling viewings from the calendar, live updates and the other features below are not implemented yet. This README is updated as each part is finished and tested.
 
 ## Planned features
 
@@ -93,11 +93,20 @@ All demo accounts use the password `viewing-demo-2026`. These accounts exist onl
 
 Sign in at http://localhost:3000. Every page except the sign-in page needs a login, and the server checks the role on each request:
 
-- Agency admins see every upcoming viewing in their agency, and agents see only their own (`/calendar`).
-- Landlords see the viewings at their own properties, without applicant names (`/viewings`).
+- Agency admins see a calendar of every viewing in their agency and can narrow it to one agent; agents see a calendar of their own viewings (`/calendar`).
+- Landlords see the upcoming viewings at their own properties, without applicant names (`/viewings`).
 - Opening the other role's page sends the user back to their own page.
+- Signing out ends the session in that browser only; the user's sessions on other devices stay signed in.
 
-The list only shows what the database returns for that login: the pages do not filter by agency themselves, row level security does.
+The pages only show what the database returns for that login: they do not filter by agency themselves, row level security does.
+
+### Calendar
+
+- **Views:** a day view and a Monday-to-Sunday week view. Phones open on the day and larger screens on the week. On a phone the week is shown as a list of days, because seven columns do not fit.
+- **Times:** all times are UK time, whatever the time zone of the server or the viewer's device. Each viewing is placed by its UK date and start time.
+- **Clock changes:** in the weeks the clocks change, a note says so. Day and week boundaries are computed from UK midnight, so the spring day is 23 hours long and the autumn day 25.
+- **Links:** the view, date and agent filter are part of the URL (`/calendar?view=week&date=2027-03-24`), so every view can be linked to and reloaded.
+- **Agent filter:** it only narrows what the database already allows. An agent id from another agency is ignored.
 
 ## Database and security
 
@@ -165,6 +174,17 @@ The tests need Node.js 22.12 or newer on the host.
 
 Each test file creates its own throwaway data and removes it when it finishes; the demo data is not touched.
 
+`tests/uk-time.test.ts` and `tests/calendar.test.ts` are unit tests of the calendar's time logic and need no stack. They check:
+
+- that UK days start at the right UTC instant in winter and summer;
+- that the clock-change days are 23 and 25 hours long, and their weeks 167 and 169 hours;
+- that a viewing is placed on its UK date and time on both sides of a change (a late-evening summer viewing stays on its UK date);
+- that weeks start on Monday;
+- that only real dates are accepted from the URL;
+- that agent ids from outside the admin's agency are ignored.
+
+They give the same results when run with the computer set to another time zone, for example `TZ=America/New_York`.
+
 ### Browser tests
 
 The browser tests use Playwright and drive the running app at http://localhost:3000 with the demo accounts. Each test runs twice, in a desktop browser and on a phone-sized screen (Pixel 7).
@@ -182,6 +202,15 @@ npm run test:e2e
 - an agent sees only their own viewings;
 - a landlord sees no applicant names;
 - opening the other role's page redirects;
-- signing out ends the session.
+- signing out ends the session;
+- signing out in one browser leaves the same user signed in on another.
 
-It also checks that the sign-in page, the admin page and the landlord page do not scroll sideways on either screen size.
+`e2e/calendar.spec.ts` checks that:
+
+- phones open on the day view and larger screens on the week view;
+- the previous, next and today buttons and the day/week switch go to the right dates;
+- the clock-change week shows its note;
+- an admin sees several agents and can narrow the calendar to one;
+- each viewing sits in the row of its start time, and the seven day views together show exactly the viewings of the week.
+
+Both files also check that the pages do not scroll sideways on either screen size.

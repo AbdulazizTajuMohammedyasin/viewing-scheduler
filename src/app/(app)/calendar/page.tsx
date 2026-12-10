@@ -1,22 +1,86 @@
 import type { Metadata } from "next";
-import { ViewingList } from "@/components/viewing-list";
+import { CalendarToolbar } from "@/components/calendar/calendar-toolbar";
+import { DayView } from "@/components/calendar/day-view";
+import { agentTones } from "@/components/calendar/viewing-card";
+import { WeekView } from "@/components/calendar/week-view";
 import { requireUser } from "@/lib/auth/current-user";
-import { upcomingViewings } from "@/lib/data/viewings";
+import { groupByCell, halfHourSlots, readCalendarParams, weekDates, type CalendarView } from "@/lib/calendar/calendar";
+import { viewingsBetween, visibleAgents } from "@/lib/data/viewings";
+import { ukDayRange, ukToday } from "@/lib/time/uk-time";
 
 export const metadata: Metadata = { title: "Calendar · Viewing Scheduler" };
 
-/** Admins and agents. Landlords are sent to /viewings. */
-export default async function CalendarPage() {
+/**
+ * Admins (whole agency, with an agent filter) and agents (own diary).
+ * Landlords are sent to /viewings. The state lives in the URL:
+ * ?view=day|week&date=YYYY-MM-DD&agent=<id>. Without a view, phones show
+ * the day and larger screens the week (both are rendered; CSS picks one).
+ */
+export default async function CalendarPage({ searchParams }: PageProps<"/calendar">) {
   const user = await requireUser(["admin", "agent"]);
-  const viewings = await upcomingViewings(user);
+  const today = ukToday();
+  const agents = user.role === "admin" ? await visibleAgents() : [];
+  const state = readCalendarParams(await searchParams, today, agents.map((a) => a.id));
+
+  // One query for the whole Monday–Sunday week; the day view uses its part.
+  const dates = weekDates(state.date);
+  const { from, to } = ukDayRange(dates[0], 7);
+  const viewings = await viewingsBetween(user, from, to, state.agentId);
+
+  const slots = halfHourSlots(viewings);
+  const cells = groupByCell(viewings);
+  const showAgent = user.role === "admin" && !state.agentId;
+  const tones = agentTones(agents.map((a) => a.id));
+
+  const toolbar = (view: CalendarView) => (
+    <CalendarToolbar
+      view={view}
+      date={state.date}
+      today={today}
+      agentId={state.agentId}
+      agents={agents}
+      urlView={state.view}
+    />
+  );
+  const day = (
+    <DayView date={state.date} slots={slots} cells={cells} showAgent={showAgent} tones={tones} />
+  );
+  const week = (
+    <WeekView
+      dates={dates}
+      slots={slots}
+      cells={cells}
+      viewings={viewings}
+      today={today}
+      agentId={state.agentId}
+      showAgent={showAgent}
+      tones={tones}
+    />
+  );
 
   return (
     <div className="flex flex-col gap-4">
       <div>
         <h1 className="text-xl font-semibold">{user.role === "admin" ? "Agency viewings" : "My viewings"}</h1>
-        <p className="text-sm text-muted-foreground">Upcoming viewings. All times are UK time.</p>
+        <p className="text-sm text-muted-foreground">All times are UK time.</p>
       </div>
-      <ViewingList viewings={viewings} emptyText="No upcoming viewings." />
+      {state.view === null ? (
+        <>
+          <div className="flex flex-col gap-4 md:hidden">
+            {toolbar("day")}
+            {day}
+          </div>
+          <div className="hidden flex-col gap-4 md:flex">
+            {toolbar("week")}
+            {week}
+          </div>
+        </>
+      ) : (
+        <div className="flex flex-col gap-4">
+          {toolbar(state.view)}
+          {state.view === "day" ? day : week}
+        </div>
+      )}
     </div>
   );
 }
