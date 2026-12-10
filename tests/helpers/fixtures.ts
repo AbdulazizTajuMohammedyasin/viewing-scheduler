@@ -38,6 +38,11 @@ async function createUser(email: string): Promise<{ id: string; client: Supabase
   return { id: data.user.id, client: await signedInClient(email, PASSWORD) };
 }
 
+/** A further, separate login session for an existing test user (like a second browser). */
+export function newSession(user: TestUser): Promise<SupabaseClient> {
+  return signedInClient(user.email, PASSWORD);
+}
+
 /**
  * Creates an agency with an admin, one agent per entry in `agentHours`, a
  * landlord and `propertyCount` properties owned by that landlord.

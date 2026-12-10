@@ -121,6 +121,7 @@ Migrations live in `supabase/migrations` and are applied in order by a one-off `
 Viewings are created and changed only through three database functions, called through the Supabase API (`/rest/v1/rpc/...`): `book_viewing`, `reschedule_viewing` and `cancel_viewing`.
 
 - **No double bookings.** Two exclusion constraints on the `viewings` table forbid overlapping scheduled viewings for the same agent and for the same property. Postgres checks them as part of each insert or update, so there is no gap between checking and writing that two simultaneous requests could slip through. Cancelled viewings do not block the slot.
+- **Competing bookings queue.** Before writing, a booking takes a short transaction lock for its agent and then its property. Simultaneous bookings for the same agent or property therefore run one after another, and every loser gets an immediate 409. Without this, losers could end up waiting for each other (a deadlock that Postgres only resolves after a second) and some requests timed out instead of getting a clear answer; the constraints still prevented any double booking.
 - Every viewing lasts 30 minutes and starts on the hour or half hour (also enforced by table constraints).
 - A viewing must be in the future and fit entirely inside the agent's working hours for that day, in UK time. Working hours can be set for any day of the week.
 - Admins book and move viewings for any agent of their agency and can hand a viewing to another agent. Agents only work in their own diary. Landlords cannot change viewings.
@@ -143,6 +144,10 @@ npm test
 The tests need Node.js 22.12 or newer on the host.
 
 `tests/booking.test.ts` checks the booking rules above through the API for each role: conflicts, working hours, the half-hour grid, past times, other agencies' ids, cancelling and moving. It also checks that the overlap and 30-minute rules hold for rows inserted directly with SQL, bypassing the functions.
+
+`tests/concurrency.test.ts` is the "20 requests at one slot" test. It fires 20 booking requests at the same moment through the API, each from its own login session, in three variations: 20 identical requests (same agent, property and time), one agent at 20 different properties, and one property with 20 different agents. Each variation runs 5 rounds, and every round must end with exactly one success, 19 conflicts (HTTP 409) and exactly one viewing in the database. Another test opens 20 database transactions that book the same slot, checks that 19 of them wait for the first one, and that all 19 fail with a conflict as soon as it commits.
+
+`tests/clock-change.test.ts` books viewings on the Saturday and Sunday around both UK clock changes of the coming year. It checks that the same UK time is stored as the right UTC instant on each side of the change and reads back as the same UK time, that working hours are checked in UK time (for example 16:30 UTC on the March Sunday is 17:30 UK time and is refused for an agent working until 17:30), and that a request asking the API for a different session time zone books exactly the same slot.
 
 `tests/isolation.test.ts` creates two throwaway agencies with a user for every role, signs in as each user through the Supabase API and checks that:
 
