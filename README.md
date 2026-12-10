@@ -2,20 +2,17 @@
 
 A web app for letting agencies to book and manage property viewings. Several agencies share one deployment, and each agency only sees its own data.
 
-## Status
+## Features
 
-Early development. `docker compose up` starts the whole stack including the Next.js app, the database schema is in place, agency isolation is enforced and tested in the database (see [Database and security](#database-and-security)), and demo data for two agencies is created on first start. Users can sign in; admins and agents can book, move and cancel viewings in a day and week calendar that updates live across open windows, and landlords see a live list of the viewings at their properties. Applicants are emailed a link to confirm, reschedule or cancel their viewing without a login (emails go to a local fake inbox). Admins can read an audit log of every change. The booking form suggests the best three agent and time options for a property on a given day, allowing for travel between viewings. This README is updated as each part is finished and tested.
-
-## Planned features
-
-- Three roles: agency admin (whole agency), agent (own diary) and landlord (read-only view of their own properties).
-- Agency data isolation enforced in the database with Postgres row level security.
-- Day and week calendar for creating, moving and cancelling viewings, updating live across open browser windows.
-- Suggestions for the best three agent and time options for a property on a given day, taking working hours, the 30 minute viewing length and travel time between properties into account.
-- No double bookings, including when several booking requests arrive at the same moment.
-- Password-free links for applicants to confirm, reschedule or cancel a viewing. Links expire and only work for that one viewing.
-- Audit log of who changed what and when, visible to agency admins.
-- One-command local start with `docker compose up`, including demo data for two agencies.
+- **Three roles:** agency admins manage the whole agency, agents work in their own diary, and landlords get a read-only list of the viewings at their own properties, without applicant names.
+- **Agency isolation in the database:** every table has Postgres row level security, and every query from the app runs with the user's own login, so the database decides what each user can see. See [Database and security](#database-and-security).
+- **Day and week calendar** for booking, moving and cancelling viewings, in UK time, updating live in every open window of the same agency. See [Calendar](#calendar).
+- **No double bookings:** Postgres constraints refuse overlapping viewings for an agent or a property, also when 20 requests for one slot arrive at the same moment. See [Bookings](#bookings).
+- **Smart suggestions:** the booking form suggests the three best agent and time options for a property on a day, allowing for travel between viewings. See [Smart suggestions](#smart-suggestions).
+- **Applicant links:** applicants are emailed a link to confirm, reschedule or cancel without a login. Links are stored only as hashes, expire, and work for one viewing only. See [Applicant links](#applicant-links).
+- **Audit log:** admins see who changed which viewing, how and when. Database triggers write it, and nobody can edit it. See [Audit log](#audit-log).
+- **One command to start:** `docker compose up` starts the whole stack with demo data for two agencies.
+- **Phones:** the pages are laid out for phone-sized screens too, and every browser test also runs on one.
 
 ## Tech stack
 
@@ -23,6 +20,39 @@ Early development. `docker compose up` starts the whole stack including the Next
 - Tailwind CSS and shadcn/ui
 - Supabase: Postgres, Auth and Realtime
 - Docker Compose for the whole local stack, including the app
+
+## Architecture
+
+```mermaid
+flowchart LR
+  staff["Staff browser<br/>admin, agent, landlord"]
+  applicant["Applicant browser<br/>link, no login"]
+  subgraph compose["docker compose"]
+    app["Next.js app :3000<br/>pages and server actions"]
+    gw["API gateway :8000<br/>(Envoy)"]
+    auth["Auth<br/>(GoTrue)"]
+    rest["REST API<br/>(PostgREST)"]
+    rt["Realtime"]
+    db[("Postgres<br/>row level security,<br/>constraints, functions,<br/>triggers")]
+    mail["Mailpit :8025<br/>fake inbox"]
+  end
+  staff -- "pages, forms" --> app
+  applicant -- "/v/token" --> app
+  staff -- "live updates<br/>(WebSocket, user's login)" --> gw
+  app -- "user's login,<br/>or no login for applicants" --> gw
+  gw --> auth
+  gw --> rest
+  gw --> rt
+  auth --> db
+  rest -- "queries and functions<br/>run as the user" --> db
+  rt -- "changes, checked<br/>against row level security" --> db
+  app -- "SMTP: applicant links" --> mail
+```
+
+- **The Next.js app** renders the pages on the server and handles the forms with server actions. It calls the Supabase API with the signed-in user's own login, never with an admin key, so every query is subject to row level security. Applicant pages call the API without a login and can only use the five applicant-link functions.
+- **The browser** talks to the app for pages and forms. Its only direct connection to the Supabase API is the Realtime WebSocket, authenticated with the user's login. When a change arrives, the page asks the app to render it again, so what is shown always comes from a fresh query.
+- **Postgres** holds the rules: row level security for who sees what, exclusion constraints against double bookings, functions for every change (booking, moving, cancelling, applicant links, suggestions) and triggers for the audit log.
+- **One-off containers** run before the app starts: `secrets` generates this copy's passwords and keys, `migrate` applies `supabase/migrations/`, and `seed` creates the demo data.
 
 ## Running locally
 
@@ -36,7 +66,7 @@ This starts everything: Postgres, Auth, the REST API, Realtime, the API gateway,
 
 The app is available at http://localhost:3000 and the Supabase API at http://localhost:8000. Postgres listens on localhost:54322. Every email the app sends (the applicant links) is caught by Mailpit and can be read at http://localhost:8025; nothing leaves the machine. All ports are bound to localhost only.
 
-On first start, a one-off `secrets` container generates the passwords, JWT secret and API keys for your copy of the project and stores them in a Docker volume. No credentials are committed to the repository, and two clones never share credentials.
+On first start, a one-off `secrets` container generates the passwords, JWT secret and API keys for your copy of the project and stores them in a Docker volume. No credentials are committed to the repository, and copies on different machines never share credentials. The Compose project name is fixed (`viewing-scheduler`), so a second copy on the same machine would join the first one's stack and use its data and credentials; to run two copies side by side, start the second with its own name, for example `docker compose -p viewing-scheduler-2 up`, after stopping the first (both use the same ports).
 
 The app container receives only the public anon key from these secrets, when it starts. The browser gets the anon key and the API address from the server with each page, so they are not built into the app image and the same image works with every clone's keys. The service-role key never reaches the app container or the browser.
 
@@ -350,6 +380,31 @@ It books on a day six weeks ahead (one day for the desktop run and another for t
 - "Send link again" emails a new link, after which the old link, an edited copy of the new link and a made-up token all get the same 404 page, while the new link works.
 
 The calendar, booking, auth and applicant files also check that the pages do not scroll sideways on either screen size.
+
+## Design decisions and assumptions
+
+### Decisions
+
+- **The database is the security boundary.** Agency isolation and role rules are row level security policies and checks inside database functions. The pages and server actions only collect input and show results; sending a request another way, for example straight to the API with a user's token, meets the same rules. The service-role key, which bypasses row level security, is never given to the app.
+- **Invariants are constraints, not checks in application code.** Overlaps are refused by exclusion constraints, which Postgres checks atomically as part of the write. A "check, then insert" in the app would let two simultaneous requests both pass the check.
+- **Competing bookings queue.** A short transaction lock per agent and property makes simultaneous bookings for one slot run one after another, so the losers get an immediate 409 instead of waiting for each other.
+- **Changes go through database functions.** `book_viewing`, `reschedule_viewing`, `cancel_viewing` and the applicant functions are the only way to write viewings. The API grants no direct inserts, updates or deletes.
+- **The audit log is written by triggers,** in the same transaction as the change, so no caller can make a change without its entry, and nothing can edit or delete entries.
+- **Suggestions are computed in SQL,** next to the working-hours check used by bookings, so there is one copy of that rule. They are advice: the booking is checked again.
+- **Applicant links are random tokens stored only as hashes,** scoped to one viewing, with a fixed expiry. A new link replaces the old one, and every kind of bad link gets the same answer, so a failure tells an attacker nothing.
+- **Times are stored in UTC and handled in UK time.** Working hours, day and week boundaries and every displayed time use `Europe/London`, whatever the time zone of the server or the device. The clock-change days are tested.
+- **Self-hosted Supabase in Docker Compose,** so the whole system, including email, starts with one command, works offline and keeps no data outside the machine. Each copy generates its own credentials on first start.
+- **Pages instead of dialogs** for booking and changing viewings: they work on phones, can be linked to and reloaded, and need no dialog library.
+
+### Assumptions
+
+- A viewing lasts 30 minutes and starts on the hour or half hour, UK time.
+- An agent has at most one block of working hours per day of the week; there are no holidays or one-off changes.
+- A property can have only one viewing at a time, even with different agents.
+- An applicant is identified by email address within an agency and has no account. Two agencies can have the same applicant without sharing anything.
+- Cancelled viewings are kept with the status "cancelled" and no longer block their slot; nothing is deleted.
+- An applicant can move a viewing only to another free time with the same agent at the same property.
+- Travel time between two properties is estimated from the straight-line distance at 15 km/h plus 10 minutes. An agent's first viewing of the day needs no travel time before it, because the app does not know where the agent starts the day.
 
 ## Known limitations
 
