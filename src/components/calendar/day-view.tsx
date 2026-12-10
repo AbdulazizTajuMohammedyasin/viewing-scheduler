@@ -49,6 +49,7 @@ export function DayView({
               {isFutureSlot(date, slot) && (
                 <Link
                   href={newViewingHref({ date, time: slot, agentId })}
+                  prefetch={false}
                   aria-label={`Book a viewing at ${slot} on ${longDate}`}
                   className="flex size-11 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
                 >

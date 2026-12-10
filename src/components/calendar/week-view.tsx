@@ -56,7 +56,7 @@ function WeekGrid({ dates, slots, cells, today, agentId, showAgent, tones }: Wee
               aria-current={date === today ? "date" : undefined}
               className={cn("border-b px-1 py-2 text-sm font-medium", date === today && "text-primary")}
             >
-              <Link href={dayLink(date, today, agentId)} className="hover:underline">
+              <Link href={dayLink(date, today, agentId)} prefetch={false} className="hover:underline">
                 {formatDateKey(date)}
               </Link>
             </th>
@@ -83,6 +83,7 @@ function WeekGrid({ dates, slots, cells, today, agentId, showAgent, tones }: Wee
                     // Shown on hover or keyboard focus, so the grid stays readable.
                     <Link
                       href={newViewingHref({ date, time: slot, agentId })}
+                      prefetch={false}
                       aria-label={`Book a viewing at ${slot} on ${formatDateKey(date, "long")}`}
                       className="flex h-5 items-center justify-center rounded text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-muted focus-visible:opacity-100"
                     >
@@ -107,7 +108,7 @@ function WeekList({ dates, viewings, today, agentId, showAgent, tones }: WeekPro
         return (
           <section key={date} aria-label={formatDateKey(date, "long")}>
             <h3 className={cn("mb-1.5 text-sm font-semibold", date === today ? "text-primary" : "text-muted-foreground")}>
-              <Link href={dayLink(date, today, agentId)} className="hover:underline">
+              <Link href={dayLink(date, today, agentId)} prefetch={false} className="hover:underline">
                 {formatDateKey(date)}
               </Link>
               {date === today && " · Today"}

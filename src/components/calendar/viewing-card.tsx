@@ -62,9 +62,14 @@ export function ViewingCard({
         cancelled && "border-dashed opacity-60",
       )}
     >
-      {/* The whole card opens the viewing; the link's name is the full description. */}
+      {/* The whole card opens the viewing; the link's name is the full description.
+          Not prefetched: like the "book at this time" links in the day and week views, there
+          is one per viewing or slot, and Next.js would fetch each page in advance, again on
+          every live refresh. With several open calendars that kept the server busy enough
+          for clicks on Previous/Next to take seconds. The toolbar links keep prefetching. */}
       <Link
         href={viewingHref(v.id)}
+        prefetch={false}
         aria-label={`Open viewing: ${description}`}
         className="absolute inset-0 rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
       />
