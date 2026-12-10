@@ -3,7 +3,8 @@
 import type { PostgrestError } from "@supabase/supabase-js";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth/current-user";
-import { afterChangeHref } from "@/lib/calendar/calendar";
+import { afterChangeHref, viewingHref } from "@/lib/calendar/calendar";
+import { sendApplicantLink } from "@/lib/mail/send-applicant-link";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { parseDateKey, parseHalfHour, ukDateKey, ukInstant, ukToday } from "@/lib/time/uk-time";
 
@@ -14,6 +15,10 @@ import { parseDateKey, parseHalfHour, ukDateKey, ukInstant, ukToday } from "@/li
  * working hours, overlaps, past times) is checked there, inside the
  * database, so these actions cannot bypass them; their messages are shown as
  * they are.
+ *
+ * After a booking or a move, the applicant is emailed a new link (see
+ * sendApplicantLink). If that email fails, the change stays saved and the
+ * notice says so.
  */
 
 export interface FormState {
@@ -49,7 +54,7 @@ export async function bookViewing(_previous: FormState, formData: FormData): Pro
   if (!date || !time) return { error: "Choose a date and a start time.", values };
 
   const supabase = await createSupabaseServerClient();
-  const { error } = await supabase.rpc("book_viewing", {
+  const { data, error } = await supabase.rpc("book_viewing", {
     p_property_id: values.property,
     p_agent_id: agentId,
     p_starts_at: ukInstant(date, time).toISOString(),
@@ -58,7 +63,8 @@ export async function bookViewing(_previous: FormState, formData: FormData): Pro
     p_applicant_phone: values.phone || null,
   });
   if (error) return { error: messageFor(error), values };
-  redirect(afterChangeHref(date, "booked", ukToday()));
+  const sent = await sendApplicantLink((data as { id: string }).id, "booked");
+  redirect(afterChangeHref(date, sent ? "booked" : "bookedNoEmail", ukToday()));
 }
 
 export async function moveViewing(_previous: FormState, formData: FormData): Promise<FormState> {
@@ -76,7 +82,9 @@ export async function moveViewing(_previous: FormState, formData: FormData): Pro
     p_agent_id: user.role === "admin" && values.agent ? values.agent : null,
   });
   if (error) return { error: messageFor(error), values };
-  redirect(afterChangeHref(date, "moved", ukToday()));
+  // The applicant confirmed the old time (if at all); they get a new link for the new one.
+  const sent = await sendApplicantLink(values.id, "moved");
+  redirect(afterChangeHref(date, sent ? "moved" : "movedNoEmail", ukToday()));
 }
 
 export async function cancelViewing(_previous: FormState, formData: FormData): Promise<FormState> {
@@ -88,4 +96,15 @@ export async function cancelViewing(_previous: FormState, formData: FormData): P
   if (error) return { error: messageFor(error), values };
   const startsAt = (data as { starts_at: string }).starts_at;
   redirect(afterChangeHref(ukDateKey(startsAt), "cancelled", ukToday()));
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** "Send link again" on a viewing's page: a new link, and earlier ones stop working. */
+export async function resendApplicantLink(formData: FormData): Promise<void> {
+  await requireUser(["admin", "agent"]);
+  const id = String(formData.get("id") ?? "");
+  if (!UUID.test(id)) redirect("/calendar");
+  const sent = await sendApplicantLink(id, "resent");
+  redirect(`${viewingHref(id)}?notice=${sent ? "linkSent" : "linkNotSent"}`);
 }

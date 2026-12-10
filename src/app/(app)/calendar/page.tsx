@@ -4,11 +4,11 @@ import { DayView } from "@/components/calendar/day-view";
 import { agentTones } from "@/components/calendar/viewing-card";
 import { WeekView } from "@/components/calendar/week-view";
 import { LiveRefresh } from "@/components/live-refresh";
+import { NoticeMessage } from "@/components/notice-message";
 import { requireUser } from "@/lib/auth/current-user";
 import {
   groupByCell,
   halfHourSlots,
-  NOTICES,
   readCalendarParams,
   readNotice,
   weekDates,
@@ -85,11 +85,7 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
         </div>
         <LiveRefresh />
       </div>
-      {notice && (
-        <p role="status" className="rounded-md bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-900">
-          {NOTICES[notice]}
-        </p>
-      )}
+      {notice && <NoticeMessage notice={notice} />}
       {state.view === null ? (
         <>
           <div className="flex flex-col gap-4 md:hidden">

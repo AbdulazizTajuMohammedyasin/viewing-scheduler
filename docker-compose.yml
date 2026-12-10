@@ -17,6 +17,8 @@ services:
         condition: service_completed_successfully
       api-gw:
         condition: service_healthy
+      mail:
+        condition: service_started
     ports:
       - "127.0.0.1:3000:3000"
     volumes:
@@ -26,9 +28,28 @@ services:
       # Supabase as seen by server code inside Docker, and by the browser.
       SUPABASE_URL: http://api-gw:8000
       SUPABASE_PUBLIC_URL: http://localhost:8000
+      # Applicant emails go to the fake inbox below. Links in them point here.
+      SMTP_HOST: mail
+      SMTP_PORT: "1025"
+      APP_PUBLIC_URL: http://localhost:3000
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/"]
       interval: 5s
       timeout: 5s
       retries: 12
       start_period: 10s
+
+  # Fake inbox (Mailpit): catches every email the app sends; nothing leaves the
+  # machine. Read the emails at http://localhost:8025 (web page and HTTP API).
+  # SMTP on port 1025, also published so the app can send from the host.
+  mail:
+    image: axllent/mailpit:v1.34.1
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8025:8025"
+      - "127.0.0.1:1025:1025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 5s
+      retries: 12

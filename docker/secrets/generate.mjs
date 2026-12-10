@@ -123,6 +123,11 @@ function printDotenv() {
       `STUDIO_USERNAME=${process.env.DASHBOARD_USERNAME}`,
       `STUDIO_PASSWORD=${s.DASHBOARD_PASSWORD}`,
       "",
+      "# Applicant emails: the stack's fake inbox (Mailpit, http://localhost:8025).",
+      "SMTP_HOST=localhost",
+      "SMTP_PORT=1025",
+      "APP_PUBLIC_URL=http://localhost:3000",
+      "",
     ].join("\n"),
   );
 }

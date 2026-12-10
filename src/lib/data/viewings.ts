@@ -95,6 +95,8 @@ export interface ViewingDetail extends ViewingSummary {
   propertyId: string;
   applicantEmail: string | null;
   applicantPhone: string | null;
+  /** When the applicant confirmed through their link; null if not (yet) confirmed. */
+  confirmedAt: string | null;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -110,7 +112,7 @@ export async function viewingById(id: string): Promise<ViewingDetail | null> {
   const { data, error } = await supabase
     .from("viewings")
     .select(
-      "id, starts_at, ends_at, status, agent_id, property_id, property:properties(address_line, postcode), agent:profiles(full_name), applicant:applicants(full_name, email, phone)",
+      "id, starts_at, ends_at, status, applicant_confirmed_at, agent_id, property_id, property:properties(address_line, postcode), agent:profiles(full_name), applicant:applicants(full_name, email, phone)",
     )
     .eq("id", id)
     .maybeSingle();
@@ -118,6 +120,7 @@ export async function viewingById(id: string): Promise<ViewingDetail | null> {
   if (!data) return null;
   const row = data as unknown as ViewingRow & {
     property_id: string;
+    applicant_confirmed_at: string | null;
     applicant: { full_name: string; email: string; phone: string | null } | null;
   };
   return {
@@ -125,6 +128,7 @@ export async function viewingById(id: string): Promise<ViewingDetail | null> {
     propertyId: row.property_id,
     applicantEmail: row.applicant?.email ?? null,
     applicantPhone: row.applicant?.phone ?? null,
+    confirmedAt: row.applicant_confirmed_at,
   };
 }
 

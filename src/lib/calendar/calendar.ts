@@ -58,13 +58,24 @@ export function viewingHref(id: string): string {
   return `/calendar/viewings/${id}`;
 }
 
-/** Confirmation after a change, shown once on the calendar the user is sent back to. */
+/** Confirmation after a change, shown once on the page the user is sent back to. */
 export const NOTICES = {
   booked: "Viewing booked.",
   moved: "Viewing moved.",
   cancelled: "Viewing cancelled.",
+  bookedNoEmail:
+    "Viewing booked, but the email to the applicant could not be sent. Open the viewing to send the link again.",
+  movedNoEmail:
+    "Viewing moved, but the email to the applicant could not be sent. Open the viewing to send the link again.",
+  linkSent: "A new link has been emailed to the applicant. Earlier links no longer work.",
+  linkNotSent: "The email could not be sent, and earlier links may no longer work. Please try again.",
 } as const;
 export type Notice = keyof typeof NOTICES;
+
+/** Notices that report a problem (shown as a warning, not a confirmation). */
+export function isWarning(notice: Notice): boolean {
+  return notice === "bookedNoEmail" || notice === "movedNoEmail" || notice === "linkNotSent";
+}
 
 export function readNotice(params: SearchParams): Notice | null {
   const value = first(params.notice);

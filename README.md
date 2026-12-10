@@ -4,7 +4,7 @@ A web app for letting agencies to book and manage property viewings. Several age
 
 ## Status
 
-Early development. `docker compose up` starts the whole stack including the Next.js app, the database schema is in place, agency isolation is enforced and tested in the database (see [Database and security](#database-and-security)), and demo data for two agencies is created on first start. Users can sign in; admins and agents can book, move and cancel viewings in a day and week calendar that updates live across open windows, and landlords see a live list of the viewings at their properties. Applicant links exist in the database and are tested, but the email and the applicant's page are not built yet. Smart suggestions and the audit log are not implemented yet. This README is updated as each part is finished and tested.
+Early development. `docker compose up` starts the whole stack including the Next.js app, the database schema is in place, agency isolation is enforced and tested in the database (see [Database and security](#database-and-security)), and demo data for two agencies is created on first start. Users can sign in; admins and agents can book, move and cancel viewings in a day and week calendar that updates live across open windows, and landlords see a live list of the viewings at their properties. Applicants are emailed a link to confirm, reschedule or cancel their viewing without a login (emails go to a local fake inbox). Smart suggestions and the audit log are not implemented yet. This README is updated as each part is finished and tested.
 
 ## Planned features
 
@@ -26,15 +26,15 @@ Early development. `docker compose up` starts the whole stack including the Next
 
 ## Running locally
 
-Requirements: Docker with Compose v2.20 or newer. Ports 3000, 8000 and 54322 must be free.
+Requirements: Docker with Compose v2.20 or newer. Ports 1025, 3000, 8000, 8025 and 54322 must be free.
 
 ```bash
 docker compose up
 ```
 
-This starts everything: Postgres, Auth, the REST API, Realtime, the API gateway and the Next.js app. On the first run it also builds the app image, applies the database migrations and creates the demo data, which takes a few minutes. Add `-d` to run it in the background.
+This starts everything: Postgres, Auth, the REST API, Realtime, the API gateway, a fake inbox for email (Mailpit) and the Next.js app. On the first run it also builds the app image, applies the database migrations and creates the demo data, which takes a few minutes. Add `-d` to run it in the background.
 
-The app is available at http://localhost:3000 and the Supabase API at http://localhost:8000. Postgres listens on localhost:54322. All ports are bound to localhost only.
+The app is available at http://localhost:3000 and the Supabase API at http://localhost:8000. Postgres listens on localhost:54322. Every email the app sends (the applicant links) is caught by Mailpit and can be read at http://localhost:8025; nothing leaves the machine. All ports are bound to localhost only.
 
 On first start, a one-off `secrets` container generates the passwords, JWT secret and API keys for your copy of the project and stores them in a Docker volume. No credentials are committed to the repository, and two clones never share credentials.
 
@@ -156,7 +156,16 @@ Errors come back with a clear message and HTTP status: 409 when the slot is take
 
 ## Applicant links
 
-Applicants have no login. They get a link that lets them see their viewing and confirm, reschedule or cancel it. The database side is done; sending the link by email and the page the link opens are not built yet.
+Applicants have no login. They get a link that lets them see their viewing and confirm, reschedule or cancel it.
+
+In the app:
+
+- **Email.** When staff book or move a viewing, the applicant is emailed a new link (`http://localhost:3000/v/<token>`) with the time, address and agent's first name. Locally the email lands in Mailpit (http://localhost:8025). If the email cannot be sent, the booking or move is still saved and the calendar says that the email failed.
+- **Send link again.** A viewing's page shows whether the applicant has confirmed, and has a "Send link again" button. A new link makes the earlier ones stop working.
+- **The applicant's page** (`/v/<token>`) needs no login and works on a phone. It shows the viewing and lets the applicant confirm, pick another time from a list of free times on a chosen date, or cancel. Changes appear in staff calendars straight away through the live updates. Any bad link shows the same page, "This link is not valid or has expired.", with HTTP status 404.
+- **The link in the URL.** Applicant pages are sent with `Referrer-Policy: no-referrer`, so the browser does not pass the URL (and the token) to other sites, and `X-Robots-Tag: noindex`. The server never logs tokens.
+
+In the database:
 
 - **Issuing.** Staff call `issue_applicant_link(viewing_id)`: admins for any upcoming viewing of their agency, agents only for their own. It returns a token of 32 random bytes (43 URL-safe characters) once. Issuing a new link for a viewing makes the older ones stop working.
 - **Storage.** Only the SHA-256 hash of the token is stored, in a table in the `app_private` schema, which the API does not expose. No API role has any privilege on it, and row level security is on as a second layer. A copy of the database is not enough to build a working link.
@@ -231,6 +240,8 @@ A second test pins down what a delete event contains (see [Known limitations](#k
 - an applicant action that is waiting for the viewing while staff replace its link is refused once the replacement is saved (the test holds the staff transaction open until the applicant's call is waiting);
 - a bad token is refused even when there are no viewings at all and Postgres is not allowed to use indexes, so the check does not depend on how the query is run.
 
+`tests/applicant-email.test.ts` is a unit test of the applicant's email: it contains the UK time (also in summer time), the address, only the agent's first name and the link, and names or addresses cannot inject HTML into it.
+
 ### Browser tests
 
 The browser tests use Playwright and drive the running app at http://localhost:3000 with the demo accounts. Each test runs twice, in a desktop browser and on a phone-sized screen (Pixel 7). The booking tests also connect to the database to count and remove their own viewings, so they need `.env.local` like the tests above.
@@ -276,7 +287,15 @@ It books on a day six weeks ahead (one day for the desktop run and another for t
 - an agent's booking and cancellation appear in the agency admin's open calendar without a reload;
 - an admin of the other agency, watching the same day, receives no change message over the WebSocket at all.
 
-The calendar, booking and auth files also check that the pages do not scroll sideways on either screen size.
+`e2e/applicant.spec.ts` follows the applicant's side, reading the emails from Mailpit's API. It checks that:
+
+- booking a viewing emails the applicant a link, and the link opens the viewing without a login, with `Referrer-Policy: no-referrer`;
+- the applicant can confirm, then move the viewing to another free time (its current time is not offered), then cancel it;
+- the admin's open calendar shows the move and the cancellation without a reload;
+- after cancelling, the same link shows "This link is not valid or has expired." with status 404;
+- "Send link again" emails a new link, after which the old link, an edited copy of the new link and a made-up token all get the same 404 page, while the new link works.
+
+The calendar, booking, auth and applicant files also check that the pages do not scroll sideways on either screen size.
 
 ## Known limitations
 
@@ -284,3 +303,4 @@ The calendar, booking and auth files also check that the pages do not scroll sid
 - **Deleted viewings:** Realtime cannot check a deleted row against row level security, so a delete is sent to every signed-in subscriber that listens for deletes, carrying only the viewing's id. The app never deletes viewings (cancelling is an update, and no role may delete through the API), and its pages do not listen for deletes. Deletes only happen through SQL run by the database owner, for example when removing a whole agency.
 - **Applicant links show busy times:** someone holding a valid link can ask for the free times on any date, and a refused reschedule says whether the agent or the property is busy. Together these show when that viewing's agent and property are busy, for as long as the link works. They show times only, not names, addresses or other applicants.
 - **No rate limit on applicant links:** the applicant functions can be called without a login and are not rate limited. Tokens are 32 random bytes, so trying tokens until one works is not feasible, and each call is a single indexed lookup. The two read functions (`applicant_viewing`, `applicant_free_times`) also accept GET requests, which would put the token in the URL and so in the API gateway's access log; callers should use POST, the Supabase client's default.
+- **Applicant emails:** the applicant is emailed when a viewing is booked or moved, but not when staff cancel it. Staff are not emailed about the applicant's changes; they see them in the calendar. The email is sent while the booking request waits; if the mail server is down, the request takes about 5 seconds longer before it reports that the email failed.

@@ -13,6 +13,17 @@ import { AUTH_COOKIE_NAME } from "@/lib/supabase/auth-cookie";
  * decided by the database.
  */
 export async function proxy(request: NextRequest) {
+  // Applicant pages (/v/<token>) are for people without a login; the token in
+  // the link is checked by the database on every call. The token is in the
+  // URL, so the browser is told not to pass the URL on to other sites
+  // (Referer header) and search engines not to index it.
+  if (request.nextUrl.pathname.startsWith("/v/")) {
+    const response = NextResponse.next({ request });
+    response.headers.set("Referrer-Policy", "no-referrer");
+    response.headers.set("X-Robots-Tag", "noindex, nofollow");
+    return response;
+  }
+
   const url = process.env.SUPABASE_URL;
   const anonKey = process.env.SUPABASE_ANON_KEY;
   if (!url || !anonKey) throw new Error("SUPABASE_URL and SUPABASE_ANON_KEY must be set.");
