@@ -208,13 +208,20 @@ describe("database setup", () => {
     expect(rows).toEqual([]);
   });
 
-  it("lets anon call no function in public (writes go through functions for logged-in users)", async () => {
+  it("lets anon call only the applicant-link functions, which take nothing but the token", async () => {
     const { rows } = await db.query(
-      `select p.proname from pg_proc p
+      `select p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' as fn from pg_proc p
        where p.pronamespace = 'public'::regnamespace
-         and has_function_privilege('anon', p.oid, 'execute')`,
+         and has_function_privilege('anon', p.oid, 'execute')
+       order by 1`,
     );
-    expect(rows).toEqual([]);
+    expect(rows.map((r) => r.fn)).toEqual([
+      "applicant_cancel(p_token text)",
+      "applicant_confirm(p_token text)",
+      "applicant_free_times(p_token text, p_date date)",
+      "applicant_reschedule(p_token text, p_starts_at timestamp with time zone)",
+      "applicant_viewing(p_token text)",
+    ]);
   });
 });
 

@@ -4,7 +4,7 @@ A web app for letting agencies to book and manage property viewings. Several age
 
 ## Status
 
-Early development. `docker compose up` starts the whole stack including the Next.js app, the database schema is in place, agency isolation is enforced and tested in the database (see [Database and security](#database-and-security)), and demo data for two agencies is created on first start. Users can sign in; admins and agents can book, move and cancel viewings in a day and week calendar that updates live across open windows, and landlords see a live list of the viewings at their properties. Smart suggestions, applicant links and the audit log are not implemented yet. This README is updated as each part is finished and tested.
+Early development. `docker compose up` starts the whole stack including the Next.js app, the database schema is in place, agency isolation is enforced and tested in the database (see [Database and security](#database-and-security)), and demo data for two agencies is created on first start. Users can sign in; admins and agents can book, move and cancel viewings in a day and week calendar that updates live across open windows, and landlords see a live list of the viewings at their properties. Applicant links exist in the database and are tested, but the email and the applicant's page are not built yet. Smart suggestions and the audit log are not implemented yet. This README is updated as each part is finished and tested.
 
 ## Planned features
 
@@ -154,6 +154,18 @@ Viewings are created and changed only through three database functions, called t
 
 Errors come back with a clear message and HTTP status: 409 when the slot is taken ("This agent already has a viewing at that time."), 400 for invalid requests (for example "Tom Fletcher works 09:00 to 17:30 (UK time) on Mondays."), 403 for a role that may not do this, 404 for an unknown id.
 
+## Applicant links
+
+Applicants have no login. They get a link that lets them see their viewing and confirm, reschedule or cancel it. The database side is done; sending the link by email and the page the link opens are not built yet.
+
+- **Issuing.** Staff call `issue_applicant_link(viewing_id)`: admins for any upcoming viewing of their agency, agents only for their own. It returns a token of 32 random bytes (43 URL-safe characters) once. Issuing a new link for a viewing makes the older ones stop working.
+- **Storage.** Only the SHA-256 hash of the token is stored, in a table in the `app_private` schema, which the API does not expose. No API role has any privilege on it, and row level security is on as a second layer. A copy of the database is not enough to build a working link.
+- **What a link can do.** Five functions take the token and nothing else: `applicant_viewing` (time, address, agency, the agent's first name and whether the applicant confirmed), `applicant_confirm`, `applicant_cancel`, `applicant_reschedule(token, starts_at)` and `applicant_free_times(token, date)`. They find the one viewing the token belongs to; there is no viewing, agency or applicant id they could be pointed at. These are the only functions a request without a login may call.
+- **Validity.** A link works until the viewing starts and for at most 14 days after it was issued. It stops working when it is replaced by a newer link or the viewing is cancelled. A viewing moved to another time keeps its link.
+- **Failing safely.** Every bad link (random, edited, shortened, replaced, expired, cancelled, already started) gets the same 404 answer, "This link is not valid or has expired.", from every function, and changes nothing.
+- **Rescheduling** uses the same checks as staff moves: working hours, the half-hour grid, the booking queue and the no-overlap constraints. The agent and property stay the same. `applicant_free_times` lists the start times on a date that are in the future, inside the agent's working hours and free for both the agent and the property. Choosing a new time counts as confirming it.
+- **Confirmation** is stored as `applicant_confirmed_at` on the viewing. When staff move a viewing to another time, the confirmation is cleared, because the applicant confirmed the old time.
+
 ## Running tests
 
 The tests run against the local stack, not mocks, because the rules they check live in the database.
@@ -178,7 +190,7 @@ The tests need Node.js 22.12 or newer on the host.
 - every response contains only the user's own agency's rows, and asking for the other agency's rows by id or by `agency_id` returns nothing;
 - the role rules in the table above hold;
 - inserts, updates and deletes through the API are refused for every role, including attempts to change one's own role or agency;
-- requests without a login are refused for every table;
+- requests without a login are refused for every table, and may call no function except the five applicant-link functions;
 - every table in the `public` schema has row level security enabled, so a new table without policies fails the test.
 
 Each test file creates its own throwaway data and removes it when it finishes; the demo data is not touched.
@@ -207,6 +219,17 @@ It then books and cancels a viewing in agency A and checks that:
 - the client without a login receives only an empty "401 Unauthorized" notice, with no row data.
 
 A second test pins down what a delete event contains (see [Known limitations](#known-limitations)).
+
+`tests/applicant-link.test.ts` checks the applicant links described above through the API, calling the applicant functions without a login as an applicant would:
+
+- only the token's SHA-256 hash is stored, and the link table cannot be read through the API, with or without a login;
+- only staff of the viewing's agency can issue a link, and agents only for their own viewings;
+- random, edited, shortened, lengthened, empty and malformed tokens, replaced links, expired links, and links to cancelled or started viewings all get the same 404 answer from all five functions, and change nothing;
+- a link changes only its own viewing;
+- confirming, cancelling and rescheduling work, rescheduling follows the booking rules, and a staff move clears the confirmation;
+- the free times leave out the agent's other viewings, the property's other viewings, the viewing's own time and the agent's days off;
+- an applicant action that is waiting for the viewing while staff replace its link is refused once the replacement is saved (the test holds the staff transaction open until the applicant's call is waiting);
+- a bad token is refused even when there are no viewings at all and Postgres is not allowed to use indexes, so the check does not depend on how the query is run.
 
 ### Browser tests
 
@@ -259,3 +282,5 @@ The calendar, booking and auth files also check that the pages do not scroll sid
 
 - **Live updates without a login:** a client that has only the public key (which every page contains) and no login can subscribe to changes of `viewings`. For each change it receives an empty "401 Unauthorized" notice: no ids, agency, times or names, only the fact that some viewing somewhere changed. Signed-in users of other agencies do not receive even that.
 - **Deleted viewings:** Realtime cannot check a deleted row against row level security, so a delete is sent to every signed-in subscriber that listens for deletes, carrying only the viewing's id. The app never deletes viewings (cancelling is an update, and no role may delete through the API), and its pages do not listen for deletes. Deletes only happen through SQL run by the database owner, for example when removing a whole agency.
+- **Applicant links show busy times:** someone holding a valid link can ask for the free times on any date, and a refused reschedule says whether the agent or the property is busy. Together these show when that viewing's agent and property are busy, for as long as the link works. They show times only, not names, addresses or other applicants.
+- **No rate limit on applicant links:** the applicant functions can be called without a login and are not rate limited. Tokens are 32 random bytes, so trying tokens until one works is not feasible, and each call is a single indexed lookup. The two read functions (`applicant_viewing`, `applicant_free_times`) also accept GET requests, which would put the token in the URL and so in the API gateway's access log; callers should use POST, the Supabase client's default.
