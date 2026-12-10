@@ -52,9 +52,9 @@ function countChanges(page: Page): { all: number; withData: number; errors: stri
   return counts;
 }
 
-async function watch(page: Page, email: string) {
+async function watch(page: Page, email: string, path = `/calendar?view=day&date=${day}`) {
   await signInAs(page, email);
-  await page.goto(`/calendar?view=day&date=${day}`);
+  await page.goto(path);
   await expect(page.locator('[data-live="live"]')).toBeVisible({ timeout: 15_000 });
   // Survives only if the page is not reloaded.
   await page.evaluate(() => ((window as unknown as { notReloaded: boolean }).notReloaded = true));
@@ -103,4 +103,42 @@ test("changes appear in other open windows without reloading, and only in the sa
   await expect(otherAgency.locator('li[data-slot="10:00"]').getByRole("article")).toHaveCount(0);
 
   await Promise.all([otherAgency.close(), agent.close()]);
+});
+
+test("a click on Next week is not lost while live changes keep arriving", async ({ page }) => {
+  // Regression: a live refresh that started while a navigation was loading
+  // replaced it, so with changes arriving every few hundred milliseconds the
+  // click never took effect. The navigation is slowed down here (3 s, like a
+  // busy server) and a demo viewing is touched every 300 ms meanwhile; each
+  // touch is an UPDATE that reaches this admin's calendar.
+  test.setTimeout(45_000);
+  const week = addDays(startOfWeek(ukToday()), 63);
+  const nextWeek = addDays(week, 7);
+  await page.route(
+    (url) => url.searchParams.get("date") === nextWeek && url.searchParams.has("_rsc"),
+    async (route) => {
+      if (!route.request().headers()["next-router-prefetch"]) await new Promise((r) => setTimeout(r, 3_000));
+      await route.continue();
+    },
+  );
+  const { rows } = await db.query(
+    `select v.id from public.viewings v join public.agencies a on a.id = v.agency_id
+     where a.name = 'Thamesgate Lettings' and v.status = 'scheduled' limit 1`,
+  );
+  let touching = true;
+  const touch = (async () => {
+    while (touching) {
+      await db.query("update public.viewings set status = status where id = $1", [rows[0].id]);
+      await new Promise((r) => setTimeout(r, 300));
+    }
+  })();
+
+  try {
+    await watch(page, DEMO.admin, `/calendar?view=week&date=${week}`);
+    await page.getByRole("link", { name: "Next week" }).click();
+    await expect(page).toHaveURL(new RegExp(`date=${nextWeek}$`), { timeout: 10_000 });
+  } finally {
+    touching = false;
+    await touch;
+  }
 });

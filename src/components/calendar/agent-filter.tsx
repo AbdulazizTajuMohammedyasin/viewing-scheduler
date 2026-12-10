@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { markNavigationStarted } from "@/components/live-refresh";
 import { calendarHref, type CalendarView } from "@/lib/calendar/calendar";
 import type { DateKey } from "@/lib/time/uk-time";
 
@@ -28,7 +29,10 @@ export function AgentFilter({
       <span className="text-muted-foreground">Agent</span>
       <select
         value={selected ?? ""}
-        onChange={(event) => router.push(calendarHref({ view, date, agentId: event.target.value || null }, today))}
+        onChange={(event) => {
+          markNavigationStarted(); // live refreshes wait until the new page is shown
+          router.push(calendarHref({ view, date, agentId: event.target.value || null }, today));
+        }}
         className="h-8 max-w-48 rounded-lg border bg-background px-2 text-base md:text-sm"
       >
         <option value="">All agents</option>
