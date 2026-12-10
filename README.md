@@ -4,7 +4,7 @@ A web app for letting agencies to book and manage property viewings. Several age
 
 ## Status
 
-Early development. `docker compose up` starts the whole stack including the Next.js app, the database schema is in place, agency isolation is enforced and tested in the database (see [Database and security](#database-and-security)), and demo data for two agencies is created on first start. Users can sign in; admins and agents can book, move and cancel viewings in a day and week calendar, and landlords see a list of the viewings at their properties. Live updates across open windows and the other features below are not implemented yet. This README is updated as each part is finished and tested.
+Early development. `docker compose up` starts the whole stack including the Next.js app, the database schema is in place, agency isolation is enforced and tested in the database (see [Database and security](#database-and-security)), and demo data for two agencies is created on first start. Users can sign in; admins and agents can book, move and cancel viewings in a day and week calendar that updates live across open windows, and landlords see a live list of the viewings at their properties. Smart suggestions, applicant links and the audit log are not implemented yet. This README is updated as each part is finished and tested.
 
 ## Planned features
 
@@ -21,7 +21,7 @@ Early development. `docker compose up` starts the whole stack including the Next
 
 - Next.js 16 (App Router) with TypeScript
 - Tailwind CSS and shadcn/ui
-- Supabase: Postgres, Auth and Realtime (the app does not use Realtime yet)
+- Supabase: Postgres, Auth and Realtime
 - Docker Compose for the whole local stack, including the app
 
 ## Running locally
@@ -136,6 +136,7 @@ How isolation works:
   | Viewings | all in agency | own viewings | viewings of own properties |
 
   A row the user may not see behaves as if it does not exist: asking for another agency's record by its id returns nothing. A login without a profile sees nothing.
+- **Live updates follow the same rules.** The calendar and the landlord's list listen for new and changed viewings through Supabase Realtime, signed in with the user's own login. Before Realtime sends a change, it checks the row against that user's row level security policies, so a browser only hears about viewings it may read: another agency's changes never reach it. On a change, the page is loaded again from the server; the change itself is only the signal. The "Live" label next to the page title shows the connection; after a dropped connection comes back, the page reloads its data once to catch up.
 
 Migrations live in `supabase/migrations` and are applied in order by a one-off `migrate` container on every `docker compose up`. A file that is already applied is skipped, and only one migration run can work at a time (Postgres advisory lock). To apply new migrations to a running stack: `npm run db:migrate`.
 
@@ -193,6 +194,20 @@ Each test file creates its own throwaway data and removes it when it finishes; t
 
 They give the same results when run with the computer set to another time zone, for example `TZ=America/New_York`.
 
+`tests/realtime.test.ts` checks who hears about live changes. It creates two throwaway agencies and lets eight listeners subscribe to every change of `viewings`:
+
+- the admin, both agents and the landlord of agency A;
+- the admin, an agent and the landlord of agency B;
+- a client with only the public key and no login.
+
+It then books and cancels a viewing in agency A and checks that:
+
+- agency A's admin, the viewing's agent and the property's landlord receive both changes with the row;
+- A's other agent and everyone in agency B receive nothing at all;
+- the client without a login receives only an empty "401 Unauthorized" notice, with no row data.
+
+A second test pins down what a delete event contains (see [Known limitations](#known-limitations)).
+
 ### Browser tests
 
 The browser tests use Playwright and drive the running app at http://localhost:3000 with the demo accounts. Each test runs twice, in a desktop browser and on a phone-sized screen (Pixel 7). The booking tests also connect to the database to count and remove their own viewings, so they need `.env.local` like the tests above.
@@ -233,4 +248,14 @@ npm run test:e2e
 
 It books on a day six weeks ahead (one day for the desktop run and another for the phone run, so the two never compete) and deletes its own viewings before each test and at the end, so the demo data stays as it was.
 
-All three files also check that the pages do not scroll sideways on either screen size.
+`e2e/live.spec.ts` opens three windows. It checks that:
+
+- an agent's booking and cancellation appear in the agency admin's open calendar without a reload;
+- an admin of the other agency, watching the same day, receives no change message over the WebSocket at all.
+
+The calendar, booking and auth files also check that the pages do not scroll sideways on either screen size.
+
+## Known limitations
+
+- **Live updates without a login:** a client that has only the public key (which every page contains) and no login can subscribe to changes of `viewings`. For each change it receives an empty "401 Unauthorized" notice: no ids, agency, times or names, only the fact that some viewing somewhere changed. Signed-in users of other agencies do not receive even that.
+- **Deleted viewings:** Realtime cannot check a deleted row against row level security, so a delete is sent to every signed-in subscriber that listens for deletes, carrying only the viewing's id. The app never deletes viewings (cancelling is an update, and no role may delete through the API), and its pages do not listen for deletes. Deletes only happen through SQL run by the database owner, for example when removing a whole agency.

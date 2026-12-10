@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { LiveRefresh } from "@/components/live-refresh";
 import { ViewingList } from "@/components/viewing-list";
 import { requireUser } from "@/lib/auth/current-user";
 import { upcomingViewings } from "@/lib/data/viewings";
@@ -12,11 +13,14 @@ export default async function LandlordViewingsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <h1 className="text-xl font-semibold">Viewings at your properties</h1>
-        <p className="text-sm text-muted-foreground">
-          Upcoming viewings, read-only. All times are UK time. Contact the agency to make changes.
-        </p>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold">Viewings at your properties</h1>
+          <p className="text-sm text-muted-foreground">
+            Upcoming viewings, read-only. All times are UK time. Contact the agency to make changes.
+          </p>
+        </div>
+        <LiveRefresh />
       </div>
       <ViewingList viewings={viewings} emptyText="No upcoming viewings at your properties." />
     </div>

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import type pg from "pg";
 import { addDays, formatDateKey, startOfWeek, ukToday } from "../src/lib/time/uk-time";
-import { dbPool } from "../tests/helpers/stack";
+import { dbPool, removeTestBookings } from "./test-data";
 import { DEMO, expectNoHorizontalScroll, signInAs } from "./helpers";
 
 // These tests book real viewings in the demo agency. They use a day six weeks
@@ -20,18 +20,9 @@ test.beforeAll(async ({}, testInfo) => {
   day = addDays(startOfWeek(ukToday()), 42 + (testInfo.project.name === "phone" ? 2 : 1));
 });
 
-async function removeTestBookings() {
-  await db.query(
-    `delete from public.viewings where applicant_id in
-       (select id from public.applicants where email like $1)`,
-    [`${prefix}%`],
-  );
-  await db.query("delete from public.applicants where email like $1", [`${prefix}%`]);
-}
-
-test.beforeEach(removeTestBookings);
+test.beforeEach(() => removeTestBookings(db, prefix));
 test.afterAll(async () => {
-  await removeTestBookings();
+  await removeTestBookings(db, prefix);
   await db.end();
 });
 
