@@ -4,7 +4,7 @@ A web app for letting agencies to book and manage property viewings. Several age
 
 ## Status
 
-Early development. `docker compose up` starts the whole stack including the Next.js app, the database schema is in place, agency isolation is enforced and tested in the database (see [Database and security](#database-and-security)), and demo data for two agencies is created on first start. The app itself is still a placeholder page; the app screens and the other features below are not implemented yet. This README is updated as each part is finished and tested.
+Early development. `docker compose up` starts the whole stack including the Next.js app, the database schema is in place, agency isolation is enforced and tested in the database (see [Database and security](#database-and-security)), and demo data for two agencies is created on first start. Users can sign in and see a list of the upcoming viewings their role allows; the calendar and the other features below are not implemented yet. This README is updated as each part is finished and tested.
 
 ## Planned features
 
@@ -21,7 +21,7 @@ Early development. `docker compose up` starts the whole stack including the Next
 
 - Next.js 16 (App Router) with TypeScript
 - Tailwind CSS and shadcn/ui
-- Supabase: Postgres, Auth and Realtime (the app screens do not use them yet)
+- Supabase: Postgres, Auth and Realtime (the app does not use Realtime yet)
 - Docker Compose for the whole local stack, including the app
 
 ## Running locally
@@ -91,7 +91,13 @@ All demo accounts use the password `viewing-demo-2026`. These accounts exist onl
 | Landlord | `landlord.helen@thamesgate.example.com` | `landlord.grace@elmfield.example.com` |
 | Landlord | `landlord.david@thamesgate.example.com` | `landlord.samuel@elmfield.example.com` |
 
-There is no login screen yet; the accounts can already sign in through the Supabase Auth API.
+Sign in at http://localhost:3000. Every page except the sign-in page needs a login, and the server checks the role on each request:
+
+- Agency admins see every upcoming viewing in their agency, and agents see only their own (`/calendar`).
+- Landlords see the viewings at their own properties, without applicant names (`/viewings`).
+- Opening the other role's page sends the user back to their own page.
+
+The list only shows what the database returns for that login: the pages do not filter by agency themselves, row level security does.
 
 ## Database and security
 
@@ -158,3 +164,24 @@ The tests need Node.js 22.12 or newer on the host.
 - every table in the `public` schema has row level security enabled, so a new table without policies fails the test.
 
 Each test file creates its own throwaway data and removes it when it finishes; the demo data is not touched.
+
+### Browser tests
+
+The browser tests use Playwright and drive the running app at http://localhost:3000 with the demo accounts. Each test runs twice, in a desktop browser and on a phone-sized screen (Pixel 7).
+
+```bash
+npx playwright install chromium   # once
+npm run test:e2e
+```
+
+`e2e/auth.spec.ts` checks that:
+
+- visitors who are not signed in are sent to the sign-in page;
+- a wrong password shows a clear message;
+- each role lands on its own page;
+- an agent sees only their own viewings;
+- a landlord sees no applicant names;
+- opening the other role's page redirects;
+- signing out ends the session.
+
+It also checks that the sign-in page, the admin page and the landlord page do not scroll sideways on either screen size.

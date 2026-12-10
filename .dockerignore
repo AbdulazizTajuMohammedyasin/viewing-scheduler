@@ -15,3 +15,7 @@ vitest.config.mts
 supabase
 docker/*
 !docker/app
+e2e
+playwright.config.ts
+test-results
+playwright-report
