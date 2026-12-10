@@ -13,6 +13,7 @@ import {
   stepDate,
   weekDates,
 } from "@/lib/calendar/calendar";
+import { travelNote, type Suggestion } from "@/lib/calendar/suggestions";
 
 const TODAY = "2027-03-24";
 const AGENT = "11111111-1111-4111-8111-111111111111";
@@ -108,5 +109,31 @@ describe("placing viewings", () => {
       { id: "b", startsAt: "2027-01-12T09:30:00Z" },
     ]);
     expect(cells.get(cellKey("2027-01-12", "09:30"))?.map((v) => v.id)).toEqual(["a", "b"]);
+  });
+});
+
+describe("suggestion travel note", () => {
+  const base: Suggestion = {
+    agentId: AGENT,
+    agentName: "Tom",
+    startsAt: "2027-03-24T10:00:00Z",
+    travelBefore: null,
+    travelAfter: null,
+    extraTravel: 0,
+  };
+
+  it("says when the agent has no other viewings that day", () => {
+    expect(travelNote(base)).toBe("No other viewings that day");
+  });
+
+  it("names the travel on each side and what the viewing adds", () => {
+    expect(travelNote({ ...base, travelBefore: 15, travelAfter: 35, extraTravel: 19 })).toBe(
+      "15 min from the previous viewing, 35 min to the next viewing · adds 19 min of travel",
+    );
+    expect(travelNote({ ...base, travelAfter: 35, extraTravel: 35 })).toBe("35 min to the next viewing · adds 35 min of travel");
+  });
+
+  it("calls a neighbouring viewing at the same property no extra travel", () => {
+    expect(travelNote({ ...base, travelBefore: 0 })).toBe("Same address as the previous viewing · no extra travel");
   });
 });

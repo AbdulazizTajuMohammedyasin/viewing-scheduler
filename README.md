@@ -4,7 +4,7 @@ A web app for letting agencies to book and manage property viewings. Several age
 
 ## Status
 
-Early development. `docker compose up` starts the whole stack including the Next.js app, the database schema is in place, agency isolation is enforced and tested in the database (see [Database and security](#database-and-security)), and demo data for two agencies is created on first start. Users can sign in; admins and agents can book, move and cancel viewings in a day and week calendar that updates live across open windows, and landlords see a live list of the viewings at their properties. Applicants are emailed a link to confirm, reschedule or cancel their viewing without a login (emails go to a local fake inbox). Admins can read an audit log of every change. Smart suggestions are not implemented yet. This README is updated as each part is finished and tested.
+Early development. `docker compose up` starts the whole stack including the Next.js app, the database schema is in place, agency isolation is enforced and tested in the database (see [Database and security](#database-and-security)), and demo data for two agencies is created on first start. Users can sign in; admins and agents can book, move and cancel viewings in a day and week calendar that updates live across open windows, and landlords see a live list of the viewings at their properties. Applicants are emailed a link to confirm, reschedule or cancel their viewing without a login (emails go to a local fake inbox). Admins can read an audit log of every change. The booking form suggests the best three agent and time options for a property on a given day, allowing for travel between viewings. This README is updated as each part is finished and tested.
 
 ## Planned features
 
@@ -166,6 +166,22 @@ Viewings are created and changed only through three database functions, called t
 
 Errors come back with a clear message and HTTP status: 409 when the slot is taken ("This agent already has a viewing at that time."), 400 for invalid requests (for example "Tom Fletcher works 09:00 to 17:30 (UK time) on Mondays."), 403 for a role that may not do this, 404 for an unknown id.
 
+## Smart suggestions
+
+The booking form has a "Suggest times" button. It takes the property and date already chosen in the form and asks the database function `suggest_viewings` for the three best options, each an agent and a start time. Picking one fills in the agent and start time; what was already typed (the applicant's details) stays. Admins get options for every agent of their agency, agents only for their own diary, and landlords cannot ask. A property of another agency gets the same "not found" answer as an unknown one.
+
+An option is offered only if:
+
+- it lies inside the agent's working hours that day, in UK time, lasts 30 minutes, starts on the hour or half hour and is in the future;
+- neither the agent nor the property has a scheduled viewing at that time;
+- the agent can get there from their previous viewing that day, and from there on to their next one, in time. The first viewing of an agent's day needs no travel time before it, because the app does not know where an agent starts the day.
+
+**Travel time** is estimated from the straight-line distance between the two properties (from their coordinates), at 15 km/h, plus 10 minutes for parking and finding the door, rounded up to whole minutes. Two viewings at the same property need no travel time. Between the demo properties of one agency this gives 15 to 48 minutes.
+
+**Ranking:** the option that adds the least travel to the agent's day comes first: travel from the previous viewing plus travel to the next, minus the travel the agent would have had between those two anyway. Ties go to the earlier time, then to the agent's name. The option list shows the travel on each side for every option.
+
+Suggestions are advice only. Booking a suggested time goes through `book_viewing` like any other booking, and the database checks it again, so an option that someone else books in the meantime is refused with the usual message.
+
 ## Applicant links
 
 Applicants have no login. They get a link that lets them see their viewing and confirm, reschedule or cancel it.
@@ -260,6 +276,19 @@ A second test pins down what a delete event contains (see [Known limitations](#k
 - admins read only their own agency's entries; agents and landlords read none; requests without a login are refused;
 - inserts, updates and deletes through the API are refused, also for admins, and the database owner cannot update, delete or truncate entries either.
 
+`tests/suggestions.test.ts` checks `suggest_viewings` through the API, with property coordinates set so that the travel times are known (15, 31 and 35 minutes):
+
+- the travel time between two properties, and 0 for the same property;
+- options lie inside the agent's working hours, the last one ending when the working day ends, and there are none on a day nobody works or on a past date;
+- on the spring and autumn clock-change Sundays, 09:00 UK time is offered as 08:00 and 09:00 UTC;
+- times when the agent or the property is busy are left out, and cancelled viewings do not block;
+- a time too soon after a viewing at a property further away, or too close before the next one, is left out, and a further property needs a longer gap;
+- for a time between two viewings, only the detour counts as extra travel;
+- an option with less extra travel ranks above an earlier one;
+- agents get options only for themselves, landlords and requests without a login are refused, and another agency's property is "not found".
+
+`tests/calendar.test.ts` also checks the text that describes each option's travel.
+
 `tests/applicant-email.test.ts` is a unit test of the applicant's email: it contains the UK time (also in summer time), the address, only the agent's first name and the link, and names or addresses cannot inject HTML into it.
 
 ### Browser tests
@@ -310,6 +339,8 @@ It books on a day six weeks ahead (one day for the desktop run and another for t
 
 `e2e/audit.spec.ts` checks that an admin who books and cancels a viewing sees "Booked", "Sent applicant link" and "Cancelled" for it on `/audit`, newest first, and that agents and landlords cannot open the page.
 
+`e2e/suggestions.spec.ts` checks that an admin who asks for suggestions gets three options, that picking one fills in the agent and start time and keeps the applicant's name already typed, and that the booking is saved with exactly the picked agent and time (checked in the database). For an agent, the options show no agent name, and they disappear when the date is changed.
+
 `e2e/applicant.spec.ts` follows the applicant's side, reading the emails from Mailpit's API. It checks that:
 
 - booking a viewing emails the applicant a link, and the link opens the viewing without a login, with `Referrer-Policy: no-referrer`;
@@ -328,4 +359,6 @@ The calendar, booking, auth and applicant files also check that the pages do not
 - **No rate limit on applicant links:** the applicant functions can be called without a login and are not rate limited. Tokens are 32 random bytes, so trying tokens until one works is not feasible, and each call is a single indexed lookup. The two read functions (`applicant_viewing`, `applicant_free_times`) also accept GET requests, which would put the token in the URL and so in the API gateway's access log; callers should use POST, the Supabase client's default.
 - **Audit log and the database owner:** the database owner (`postgres`) cannot change entries while the protecting trigger is in place, but as the owner it could remove the trigger. The log protects against every API role, not against someone with full control of the database server.
 - **Test runs leave audit entries:** the browser tests book and cancel viewings in the demo agency and remove those viewings afterwards, but their audit entries stay, because nothing can delete them. `docker compose down -v` followed by `docker compose up` starts again with a fresh log.
+- **Travel time is an estimate:** it uses straight-line distance and a fixed speed, not roads, traffic or public transport. It is only used for suggestions: a booking made by hand is not checked for travel time, so staff can still book a tighter slot on purpose.
+- **Suggestions on a quiet day:** when agents have no viewings that day, every free time adds no travel, so the earliest times win, and the three options can be the same agent at consecutive times.
 - **Applicant emails:** the applicant is emailed when a viewing is booked or moved, but not when staff cancel it. Staff are not emailed about the applicant's changes; they see them in the calendar. The email is sent while the booking request waits; if the mail server is down, the request takes about 5 seconds longer before it reports that the email failed.

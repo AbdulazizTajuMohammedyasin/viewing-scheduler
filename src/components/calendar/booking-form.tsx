@@ -1,7 +1,9 @@
 "use client";
 
+import { useRef } from "react";
 import { bookViewing } from "@/app/(app)/calendar/actions";
 import { Field, FormError, inputClass, TimeSelect } from "@/components/calendar/form-fields";
+import { SuggestTimes } from "@/components/calendar/suggest-times";
 import { useKeptForm } from "@/components/calendar/use-kept-form";
 import { Button } from "@/components/ui/button";
 
@@ -24,9 +26,10 @@ export function BookingForm({
 }) {
   const { state, formAction, pending, onSubmit } = useKeptForm(bookViewing);
   const v = state.values ?? initial;
+  const formRef = useRef<HTMLFormElement>(null);
 
   return (
-    <form action={formAction} onSubmit={onSubmit} className="flex flex-col gap-4">
+    <form ref={formRef} action={formAction} onSubmit={onSubmit} className="flex flex-col gap-4">
       <Field id="property" label="Property">
         <select id="property" name="property" required defaultValue={v.property ?? ""} className={inputClass}>
           <option value="" disabled>
@@ -68,6 +71,7 @@ export function BookingForm({
         </Field>
       </div>
       <p className="-mt-2 text-sm text-muted-foreground">Viewings last 30 minutes. Times are UK time.</p>
+      <SuggestTimes formRef={formRef} showAgent={!ownName} />
 
       <fieldset className="flex flex-col gap-4">
         <legend className="mb-3 text-base font-semibold">Applicant</legend>

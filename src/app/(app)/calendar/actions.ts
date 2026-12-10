@@ -4,6 +4,8 @@ import type { PostgrestError } from "@supabase/supabase-js";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth/current-user";
 import { afterChangeHref, viewingHref } from "@/lib/calendar/calendar";
+import type { Suggestion } from "@/lib/calendar/suggestions";
+import { suggestViewings } from "@/lib/data/suggestions";
 import { sendApplicantLink } from "@/lib/mail/send-applicant-link";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { parseDateKey, parseHalfHour, ukDateKey, ukInstant, ukToday } from "@/lib/time/uk-time";
@@ -65,6 +67,32 @@ export async function bookViewing(_previous: FormState, formData: FormData): Pro
   if (error) return { error: messageFor(error), values };
   const sent = await sendApplicantLink((data as { id: string }).id, "booked");
   redirect(afterChangeHref(date, sent ? "booked" : "bookedNoEmail", ukToday()));
+}
+
+export interface SuggestResult {
+  suggestions?: Suggestion[];
+  error?: string;
+}
+
+const PROPERTY_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The booking form's "Suggest times" button: the top three agent and time
+ * options for the chosen property and date. The database decides which agents
+ * this user may get options for.
+ */
+export async function suggestTimes(propertyId: string, date: string): Promise<SuggestResult> {
+  await requireUser(["admin", "agent"]);
+  const day = parseDateKey(date);
+  if (!PROPERTY_ID.test(propertyId)) return { error: "Choose a property first." };
+  if (!day) return { error: "Choose a date first." };
+  const { suggestions, error } = await suggestViewings(propertyId, day);
+  if (error) {
+    if (USER_FACING_CODES.has(error.code)) return { error: error.message };
+    console.error("Suggestions failed", error.code, error.message);
+    return { error: "Suggestions could not be loaded. Please try again." };
+  }
+  return { suggestions };
 }
 
 export async function moveViewing(_previous: FormState, formData: FormData): Promise<FormState> {
