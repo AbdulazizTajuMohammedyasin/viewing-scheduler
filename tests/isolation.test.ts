@@ -207,6 +207,15 @@ describe("database setup", () => {
     );
     expect(rows).toEqual([]);
   });
+
+  it("lets anon call no function in public (writes go through functions for logged-in users)", async () => {
+    const { rows } = await db.query(
+      `select p.proname from pg_proc p
+       where p.pronamespace = 'public'::regnamespace
+         and has_function_privilege('anon', p.oid, 'execute')`,
+    );
+    expect(rows).toEqual([]);
+  });
 });
 
 describe("agency isolation", () => {

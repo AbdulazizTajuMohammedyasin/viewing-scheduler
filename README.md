@@ -76,7 +76,7 @@ A plain `docker compose down` only stops the default services and leaves Studio 
 
 ## Demo data and accounts
 
-On first start a one-off `seed` container creates synthetic demo data for two agencies, Thamesgate Lettings (East London) and Elmfield Estates (West London). Each has an admin, three agents with different working hours, two landlords with four properties each, ten applicants and twenty viewings spread over the current and the next week (one of them cancelled). On a weekend, the weeks start from the next Monday. All names, addresses, email addresses and phone numbers are made up.
+On first start a one-off `seed` container creates synthetic demo data for two agencies, Thamesgate Lettings (East London) and Elmfield Estates (West London). Each has an admin, three agents with different working hours (one part-time agent also works weekends), two landlords with four properties each, ten applicants and twenty viewings spread over the current and the next week (one of them cancelled). On a weekend, the weeks start from the next Monday. All names, addresses, email addresses and phone numbers are made up.
 
 The seed runs only once: if demo viewings already exist it does nothing, so changes made while trying the app survive restarts. To start again from fresh demo data, run `docker compose down -v` and `docker compose up -d`.
 
@@ -87,7 +87,7 @@ All demo accounts use the password `viewing-demo-2026`. These accounts exist onl
 | Admin | `admin@thamesgate.example.com` | `admin@elmfield.example.com` |
 | Agent | `agent.tom@thamesgate.example.com` | `agent.james@elmfield.example.com` |
 | Agent | `agent.aisha@thamesgate.example.com` | `agent.nadia@elmfield.example.com` |
-| Agent | `agent.marek@thamesgate.example.com` (part-time) | `agent.owen@elmfield.example.com` (part-time) |
+| Agent | `agent.marek@thamesgate.example.com` (part-time, works weekends) | `agent.owen@elmfield.example.com` (part-time, works weekends) |
 | Landlord | `landlord.helen@thamesgate.example.com` | `landlord.grace@elmfield.example.com` |
 | Landlord | `landlord.david@thamesgate.example.com` | `landlord.samuel@elmfield.example.com` |
 
@@ -102,7 +102,7 @@ Tables: `agencies`, `profiles` (one per login, with the user's agency and role),
 How isolation works:
 
 - **Every table has an `agency_id`, and references between tables include it.** A viewing references `(agency_id, property_id)` rather than just `property_id`, so a viewing that combines one agency's property with another agency's agent or applicant cannot be stored. References that need a particular role (a viewing's agent, a property's landlord) also include the role, so a landlord cannot be stored as a viewing's agent.
-- **Table privileges.** Requests without a login get no access to any table. Logged-in users may only read; there is no direct insert, update or delete through the API. Changes will go through database functions that check the rules themselves (bookings are next).
+- **Table privileges.** Requests without a login get no access to any table. Logged-in users may only read tables; there is no direct insert, update or delete through the API. Viewings are booked, moved and cancelled through database functions that check the rules themselves (see [Bookings](#bookings)).
 - **Row level security on every table.** Policies look up the logged-in user's agency and role and return only the rows that user may see:
 
   | | Admin | Agent | Landlord |
@@ -115,6 +115,19 @@ How isolation works:
   A row the user may not see behaves as if it does not exist: asking for another agency's record by its id returns nothing. A login without a profile sees nothing.
 
 Migrations live in `supabase/migrations` and are applied in order by a one-off `migrate` container on every `docker compose up`. A file that is already applied is skipped, and only one migration run can work at a time (Postgres advisory lock). To apply new migrations to a running stack: `npm run db:migrate`.
+
+## Bookings
+
+Viewings are created and changed only through three database functions, called through the Supabase API (`/rest/v1/rpc/...`): `book_viewing`, `reschedule_viewing` and `cancel_viewing`.
+
+- **No double bookings.** Two exclusion constraints on the `viewings` table forbid overlapping scheduled viewings for the same agent and for the same property. Postgres checks them as part of each insert or update, so there is no gap between checking and writing that two simultaneous requests could slip through. Cancelled viewings do not block the slot.
+- Every viewing lasts 30 minutes and starts on the hour or half hour (also enforced by table constraints).
+- A viewing must be in the future and fit entirely inside the agent's working hours for that day, in UK time. Working hours can be set for any day of the week.
+- Admins book and move viewings for any agent of their agency and can hand a viewing to another agent. Agents only work in their own diary. Landlords cannot change viewings.
+- The agency is taken from the logged-in user, never from the request. An id belonging to another agency gets the same answer as an id that does not exist.
+- The applicant is looked up by email within the agency, or created.
+
+Errors come back with a clear message and HTTP status: 409 when the slot is taken ("This agent already has a viewing at that time."), 400 for invalid requests (for example "Tom Fletcher works 09:00 to 17:30 (UK time) on Mondays."), 403 for a role that may not do this, 404 for an unknown id.
 
 ## Running tests
 
@@ -129,6 +142,8 @@ npm test
 
 The tests need Node.js 22.12 or newer on the host.
 
+`tests/booking.test.ts` checks the booking rules above through the API for each role: conflicts, working hours, the half-hour grid, past times, other agencies' ids, cancelling and moving. It also checks that the overlap and 30-minute rules hold for rows inserted directly with SQL, bypassing the functions.
+
 `tests/isolation.test.ts` creates two throwaway agencies with a user for every role, signs in as each user through the Supabase API and checks that:
 
 - every response contains only the user's own agency's rows, and asking for the other agency's rows by id or by `agency_id` returns nothing;
@@ -137,4 +152,4 @@ The tests need Node.js 22.12 or newer on the host.
 - requests without a login are refused for every table;
 - every table in the `public` schema has row level security enabled, so a new table without policies fails the test.
 
-It removes its data when it finishes.
+Each test file creates its own throwaway data and removes it when it finishes; the demo data is not touched.

@@ -69,14 +69,15 @@ const AGENCIES = [
   },
 ];
 
-// Working hours per agent (index into `agents`), UK local time, ISO weekday 1 = Monday.
+// Working hours per agent (index into `agents`), UK local time, ISO weekday 1 = Monday … 7 = Sunday.
 const WORKING_HOURS = [
   [1, 2, 3, 4, 5].map((weekday) => ({ weekday, start: "09:00", end: "17:30" })),
   [
     ...[1, 2, 3, 4].map((weekday) => ({ weekday, start: "08:30", end: "16:30" })),
     { weekday: 5, start: "08:30", end: "13:00" },
   ],
-  [2, 3, 4].map((weekday) => ({ weekday, start: "10:00", end: "18:00" })), // part-time
+  // part-time, including weekends (UK clocks change on Sundays, D-017)
+  [2, 3, 4, 6, 7].map((weekday) => ({ weekday, start: "10:00", end: weekday >= 6 ? "16:00" : "18:00" })),
 ];
 
 const VIEWING_MINUTES = 30;
