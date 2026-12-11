@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   afterChangeHref,
   hasStarted,
+  isCurrentSlot,
   isFutureSlot,
   newViewingHref,
   readNotice,
@@ -58,6 +59,15 @@ describe("calendar URL", () => {
     expect(isFutureSlot("2027-03-28", "10:30", now)).toBe(true);
     expect(hasStarted("2027-03-28T09:00:00Z", now)).toBe(true);
     expect(hasStarted("2027-03-28T09:30:00Z", now)).toBe(false);
+  });
+
+  it("marks the half hour that is happening now, in UK time", () => {
+    const now = new Date("2027-03-28T09:15:00Z"); // 10:15 BST on the spring clock-change Sunday
+    expect(isCurrentSlot("2027-03-28", "10:00", now)).toBe(true);
+    expect(isCurrentSlot("2027-03-28", "09:30", now)).toBe(false);
+    expect(isCurrentSlot("2027-03-28", "10:30", now)).toBe(false);
+    expect(isCurrentSlot("2027-03-27", "10:00", now)).toBe(false);
+    expect(isCurrentSlot("2027-03-28", "10:00", new Date("2027-03-28T09:30:00Z"))).toBe(false);
   });
 
   it("steps a day in the day view and a week in the week view", () => {

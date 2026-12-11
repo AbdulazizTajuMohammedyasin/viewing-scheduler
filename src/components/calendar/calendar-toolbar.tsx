@@ -45,8 +45,8 @@ export function CalendarToolbar({
       href={href({ view: target })}
       aria-current={view === target ? "page" : undefined}
       className={cn(
-        "rounded-md px-3 py-1 text-sm font-medium",
-        view === target ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground",
+        "flex items-center px-3.5 text-sm",
+        view === target ? "bg-foreground text-background" : "text-muted-foreground hover:bg-muted hover:text-foreground",
       )}
     >
       {label}
@@ -67,9 +67,9 @@ export function CalendarToolbar({
             <ChevronRight />
           </Link>
         </nav>
-        <h2 className="text-base font-semibold">{title}</h2>
+        <h2 className="text-lg tracking-tight">{title}</h2>
         <div className="flex flex-wrap items-center gap-3 sm:ml-auto">
-          <div role="group" aria-label="Calendar view" className="flex rounded-lg bg-muted p-0.5">
+          <div role="group" aria-label="Calendar view" className="flex h-10 overflow-hidden rounded-md border border-input bg-card">
             {toggle("day", "Day")}
             {toggle("week", "Week")}
           </div>
@@ -83,7 +83,7 @@ export function CalendarToolbar({
         </div>
       </div>
       {change && (
-        <p role="note" className="rounded-md bg-muted px-3 py-2 text-sm">
+        <p role="note" className="rounded-md border bg-card px-3 py-2 text-sm">
           The clocks go {change.direction} one hour on {formatDateKey(change.date)}. Times shown are UK time on each day.
         </p>
       )}

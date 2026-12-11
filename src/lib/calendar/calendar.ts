@@ -53,6 +53,12 @@ export function isFutureSlot(date: DateKey, slot: string, now: Date = new Date()
   return ukInstant(date, slot).getTime() > now.getTime();
 }
 
+/** True if `now` falls inside a half-hour slot on a UK date (the calendar marks that row). */
+export function isCurrentSlot(date: DateKey, slot: string, now: Date = new Date()): boolean {
+  const start = ukInstant(date, slot).getTime();
+  return start <= now.getTime() && now.getTime() < start + 30 * 60_000;
+}
+
 /** Link to one viewing's page (details, move, cancel). */
 export function viewingHref(id: string): string {
   return `/calendar/viewings/${id}`;

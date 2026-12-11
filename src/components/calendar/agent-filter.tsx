@@ -33,7 +33,7 @@ export function AgentFilter({
           markNavigationStarted(); // live refreshes wait until the new page is shown
           router.push(calendarHref({ view, date, agentId: event.target.value || null }, today));
         }}
-        className="h-8 max-w-48 rounded-lg border bg-background px-2 text-base md:text-sm"
+        className="h-10 max-w-48 rounded-md border border-input bg-card px-2.5 text-base outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm"
       >
         <option value="">All agents</option>
         {agents.map((agent) => (

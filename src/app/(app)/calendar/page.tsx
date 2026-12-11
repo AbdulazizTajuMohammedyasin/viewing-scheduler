@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { CalendarToolbar } from "@/components/calendar/calendar-toolbar";
 import { DayView } from "@/components/calendar/day-view";
-import { agentTones } from "@/components/calendar/viewing-card";
+import { AgentMark, agentMarks } from "@/components/calendar/viewing-card";
 import { WeekView } from "@/components/calendar/week-view";
 import { LiveRefresh } from "@/components/live-refresh";
 import { NoticeMessage } from "@/components/notice-message";
@@ -41,7 +41,7 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
   const slots = halfHourSlots(viewings);
   const cells = groupByCell(viewings);
   const showAgent = user.role === "admin" && !state.agentId;
-  const tones = agentTones(agents.map((a) => a.id));
+  const marks = agentMarks(agents.map((a) => a.id));
 
   const toolbar = (view: CalendarView) => (
     <CalendarToolbar
@@ -59,7 +59,7 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
       slots={slots}
       cells={cells}
       showAgent={showAgent}
-      tones={tones}
+      marks={marks}
       agentId={state.agentId}
     />
   );
@@ -72,7 +72,7 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
       today={today}
       agentId={state.agentId}
       showAgent={showAgent}
-      tones={tones}
+      marks={marks}
     />
   );
 
@@ -80,11 +80,22 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
     <div className="flex flex-col gap-4">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">{user.role === "admin" ? "Agency viewings" : "My viewings"}</h1>
-          <p className="text-sm text-muted-foreground">All times are UK time.</p>
+          <h1 className="text-3xl tracking-tight sm:text-4xl">{user.role === "admin" ? "Agency viewings" : "My viewings"}</h1>
+          <p className="mt-1.5 text-sm text-muted-foreground">All times are UK time.</p>
         </div>
         <LiveRefresh />
       </div>
+      {showAgent && agents.length > 0 && (
+        // Key for the initials squares on the viewings (the full name is also in each viewing's description).
+        <ul aria-label="Agents" className="flex flex-wrap gap-x-5 gap-y-1.5 text-sm text-muted-foreground">
+          {agents.map((a) => (
+            <li key={a.id} className="flex items-center gap-2">
+              <AgentMark name={a.fullName} style={marks[a.id]} />
+              {a.fullName}
+            </li>
+          ))}
+        </ul>
+      )}
       {notice && <NoticeMessage notice={notice} />}
       {state.view === null ? (
         <>
