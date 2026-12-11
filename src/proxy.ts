@@ -46,7 +46,8 @@ export async function proxy(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user && request.nextUrl.pathname !== "/login") {
+  // The home page (/) and /login are open to visitors without a login.
+  if (!user && request.nextUrl.pathname !== "/login" && request.nextUrl.pathname !== "/") {
     const redirect = NextResponse.redirect(new URL("/login", request.url));
     for (const cookie of response.cookies.getAll()) redirect.cookies.set(cookie);
     return redirect;

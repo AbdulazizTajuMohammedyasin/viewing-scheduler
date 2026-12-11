@@ -4,7 +4,7 @@ A web app for letting agencies to book and manage property viewings. Several age
 
 ## Features
 
-- **Three roles:** agency admins manage the whole agency, agents work in their own diary, and landlords get a read-only list of the viewings at their own properties, without applicant names.
+- **Three roles:** agency admins manage the whole agency, agents work in their own diary, and landlords get a read-only list of the viewings at their own properties, without applicant names. Visitors who are not signed in see a short home page that leads to the sign-in page.
 - **Agency isolation in the database:** every table has Postgres row level security, and every query from the app runs with the user's own login, so the database decides what each user can see. See [Database and security](#database-and-security).
 - **Day and week calendar** for booking, moving and cancelling viewings, in UK time, updating live in every open window of the same agency. See [Calendar](#calendar).
 - **No double bookings:** Postgres constraints refuse overlapping viewings for an agent or a property, also when 20 requests for one slot arrive at the same moment. See [Bookings](#bookings).
@@ -335,7 +335,7 @@ npm run test:e2e
 
 `e2e/auth.spec.ts` checks that:
 
-- visitors who are not signed in are sent to the sign-in page;
+- visitors who are not signed in see a home page at `/` that leads to the sign-in page, and any other page sends them to sign in;
 - a wrong password shows a clear message;
 - each role lands on its own page;
 - an agent sees only their own viewings;

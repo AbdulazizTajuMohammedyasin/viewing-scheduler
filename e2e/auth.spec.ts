@@ -8,6 +8,16 @@ test("visitors without a login are sent to the sign-in page", async ({ page }) =
   await expectNoHorizontalScroll(page);
 });
 
+test("visitors without a login see the home page and can go on to sign in", async ({ page }) => {
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Property viewings, booked without clashes.");
+  await expectNoHorizontalScroll(page);
+  await page.getByRole("main").getByRole("link", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole("heading", { name: "Viewing Scheduler" })).toBeVisible();
+});
+
 test("a wrong password shows a clear message", async ({ page }) => {
   await signIn(page, DEMO.admin, "not-the-password");
   // (Next.js adds its own empty role="alert" element for route announcements, hence the filter.)
