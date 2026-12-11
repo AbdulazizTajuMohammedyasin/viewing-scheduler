@@ -118,14 +118,15 @@
   --agent-5: #fbeedb;
   --agent-5-ink: #6b3a06;
   --agent-5-dot: #d98a1c;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  /* Ink sidebar: warm charcoal with light text; the current section is on the highlighter. */
+  --sidebar: #121110;
+  --sidebar-foreground: #ece9e3;
+  --sidebar-primary: #e4f222;
+  --sidebar-primary-foreground: #0c0a08;
+  --sidebar-accent: #1e1d1a;
+  --sidebar-accent-foreground: #ece9e3;
+  --sidebar-border: #2b2926;
+  --sidebar-ring: #e4f222;
 }
 
 .dark {
