@@ -50,8 +50,8 @@ export default async function AuditPage() {
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <h1 className="text-xl font-semibold">Audit log</h1>
-        <p className="text-sm text-muted-foreground">
+        <h1 className="text-3xl tracking-tight sm:text-4xl">Audit log</h1>
+        <p className="mt-1.5 max-w-3xl text-sm text-muted-foreground">
           Every change to a viewing in your agency, newest first. Times are UK time. Entries cannot be changed or
           deleted.{entries.length === LIMIT && ` Showing the ${LIMIT} most recent.`}
         </p>
@@ -60,23 +60,23 @@ export default async function AuditPage() {
       {entries.length === 0 ? (
         <p className="text-sm text-muted-foreground">Nothing has been changed yet.</p>
       ) : (
-        <ol className="flex flex-col divide-y rounded-md border">
+        <ol className="flex flex-col divide-y rounded-lg border bg-card">
           {entries.map((entry) => (
-            <li key={entry.id} className="flex flex-col gap-1 px-3 py-2.5 text-sm sm:flex-row sm:gap-4" data-action={entry.action}>
+            <li key={entry.id} className="flex flex-col gap-1 px-4 py-3 text-sm sm:flex-row sm:gap-6 sm:px-5" data-action={entry.action}>
               <time dateTime={entry.occurredAt} className="shrink-0 text-muted-foreground sm:w-32">
                 {formatDateKey(ukDateKey(entry.occurredAt), "dayMonth")}, {formatUkTime(entry.occurredAt)}
               </time>
               <div className="min-w-0 flex-1">
                 <p>
-                  <span className="font-medium">{entry.actorName}</span>
+                  <span>{entry.actorName}</span>
                   {ACTOR_NOTE[entry.actorType] && (
                     <span className="text-muted-foreground"> ({ACTOR_NOTE[entry.actorType]})</span>
                   )}
                   {" · "}
-                  <span className="font-medium">{ACTION_LABEL[entry.action]}</span>
+                  <span className="rounded-[3px] bg-muted px-1.5 py-0.5">{ACTION_LABEL[entry.action]}</span>
                 </p>
                 <p className="text-muted-foreground">
-                  <Link href={viewingHref(entry.viewingId)} prefetch={false} className="hover:underline">
+                  <Link href={viewingHref(entry.viewingId)} prefetch={false} className="text-foreground underline-offset-2 hover:underline">
                     {entry.property ?? "Viewing"}
                   </Link>
                   {" · "}

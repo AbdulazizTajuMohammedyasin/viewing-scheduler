@@ -15,8 +15,8 @@ export default async function LandlordViewingsPage() {
     <div className="flex flex-col gap-4">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">Viewings at your properties</h1>
-          <p className="text-sm text-muted-foreground">
+          <h1 className="text-3xl tracking-tight sm:text-4xl">Viewings at your properties</h1>
+          <p className="mt-1.5 text-sm text-muted-foreground">
             Upcoming viewings, read-only. All times are UK time. Contact the agency to make changes.
           </p>
         </div>

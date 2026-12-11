@@ -47,7 +47,7 @@ export function MoveForm({
         </Field>
       )}
       <FormError message={state.error} />
-      <Button type="submit" variant="outline" size="lg" className="h-11 text-base" disabled={pending}>
+      <Button type="submit" variant="outline" size="lg" className="h-11 self-start px-5 text-base" disabled={pending}>
         {pending ? "Moving…" : "Move viewing"}
       </Button>
     </form>

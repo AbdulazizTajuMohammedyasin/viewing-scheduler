@@ -22,11 +22,11 @@ export default async function NewViewingPage({ searchParams }: PageProps<"/calen
   const agent = first(params.agent);
 
   return (
-    <div className="mx-auto flex max-w-lg flex-col gap-4">
+    <div className="mx-auto flex max-w-xl flex-col gap-4">
       <Link href={calendarHref({ view: "day", date, agentId: null }, today)} className="text-sm text-muted-foreground hover:underline">
         ← Back to the calendar
       </Link>
-      <h1 className="text-xl font-semibold">New viewing</h1>
+      <h1 className="text-3xl tracking-tight sm:text-4xl">New viewing</h1>
       <BookingForm
         properties={properties}
         agents={agents}

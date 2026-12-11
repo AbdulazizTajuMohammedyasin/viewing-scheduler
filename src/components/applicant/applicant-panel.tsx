@@ -44,7 +44,7 @@ export function ApplicantPanel({
   if (cancelState.cancelled) {
     return (
       <section className="flex flex-col gap-3">
-        <h1 className="text-xl font-semibold">Your viewing has been cancelled</h1>
+        <h1 className="text-3xl tracking-tight">Your viewing has been cancelled</h1>
         <p role="status" className="text-sm">
           The viewing at {where} on {when} (UK time) is cancelled. You can close this page.
         </p>
@@ -55,16 +55,16 @@ export function ApplicantPanel({
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-xl font-semibold">Your viewing</h1>
+        <h1 className="text-3xl tracking-tight">Your viewing</h1>
         <p className="text-sm text-muted-foreground">{viewing.agencyName}</p>
       </div>
       {done && (
-        <p role="status" className="rounded-md bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-900">
+        <p role="status" className="rounded-md border border-mark bg-mark/40 px-3 py-2 text-sm">
           {done}
         </p>
       )}
 
-      <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm">
+      <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] rounded-lg border bg-card px-5 text-sm [&>*]:border-t [&>*]:py-2.5 [&>*:nth-child(-n+2)]:border-t-0">
         <dt className="text-muted-foreground">When</dt>
         <dd>
           {when} <span className="text-muted-foreground">(UK time)</span>
@@ -79,8 +79,8 @@ export function ApplicantPanel({
 
       {!viewing.confirmedAt && <ConfirmForm token={token} />}
 
-      <section aria-labelledby="move-heading" className="flex flex-col gap-3 border-t pt-5">
-        <h2 id="move-heading" className="text-base font-semibold">
+      <section aria-labelledby="move-heading" className="flex flex-col gap-3 rounded-lg border bg-card p-5 sm:p-6">
+        <h2 id="move-heading" className="text-lg">
           Choose another time
         </h2>
         <Form action={`/v/${token}`} className="flex flex-col gap-3">
@@ -94,7 +94,7 @@ export function ApplicantPanel({
         {date && freeTimes && <FreeTimes token={token} date={date} freeTimes={freeTimes} />}
       </section>
 
-      <section aria-label="Cancel" className="border-t pt-5">
+      <section aria-label="Cancel" className="rounded-lg border bg-card p-5 sm:p-6">
         <CancelForm token={token} action={cancelAction} pending={cancelling} error={cancelState.error} />
       </section>
     </div>
@@ -125,12 +125,12 @@ function FreeTimes({ token, date, freeTimes }: { token: string; date: DateKey; f
     <form action={formAction} className="flex flex-col gap-3">
       <input type="hidden" name="token" value={token} />
       <fieldset className="flex flex-col gap-2">
-        <legend className="mb-2 text-sm font-medium">Free times on {day} (UK time)</legend>
+        <legend className="mb-2 text-sm text-muted-foreground">Free times on {day} (UK time)</legend>
         <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
           {freeTimes.map((startsAt) => (
             <label
               key={startsAt}
-              className="flex h-11 cursor-pointer items-center justify-center rounded-md border text-base has-[:checked]:border-primary has-[:checked]:bg-primary has-[:checked]:text-primary-foreground"
+              className="flex h-11 cursor-pointer items-center justify-center rounded-md border border-input bg-card text-base hover:bg-muted has-[:checked]:border-foreground has-[:checked]:bg-mark has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50"
             >
               <input type="radio" name="starts_at" value={startsAt} required className="sr-only" />
               {formatUkTime(startsAt)}

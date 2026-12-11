@@ -29,7 +29,7 @@ export function BookingForm({
   const formRef = useRef<HTMLFormElement>(null);
 
   return (
-    <form ref={formRef} action={formAction} onSubmit={onSubmit} className="flex flex-col gap-4">
+    <form ref={formRef} action={formAction} onSubmit={onSubmit} className="flex flex-col gap-4 rounded-lg border bg-card p-5 sm:p-6">
       <Field id="property" label="Property">
         <select id="property" name="property" required defaultValue={v.property ?? ""} className={inputClass}>
           <option value="" disabled>
@@ -45,7 +45,7 @@ export function BookingForm({
 
       {ownName ? (
         <p className="text-sm">
-          <span className="font-medium">Agent:</span> {ownName} (your diary)
+          <span className="text-muted-foreground">Agent:</span> {ownName} (your diary)
         </p>
       ) : (
         <Field id="agent" label="Agent">
@@ -73,21 +73,23 @@ export function BookingForm({
       <p className="-mt-2 text-sm text-muted-foreground">Viewings last 30 minutes. Times are UK time.</p>
       <SuggestTimes formRef={formRef} showAgent={!ownName} />
 
-      <fieldset className="flex flex-col gap-4">
-        <legend className="mb-3 text-base font-semibold">Applicant</legend>
-        <Field id="name" label="Name">
-          <input id="name" name="name" required autoComplete="off" defaultValue={v.name} className={inputClass} />
-        </Field>
-        <Field id="email" label="Email address">
-          <input id="email" name="email" type="email" required autoComplete="off" defaultValue={v.email} className={inputClass} />
-        </Field>
-        <Field id="phone" label="Phone (optional)">
-          <input id="phone" name="phone" type="tel" autoComplete="off" defaultValue={v.phone} className={inputClass} />
-        </Field>
-      </fieldset>
+      <div className="border-t pt-5">
+        <fieldset className="flex flex-col gap-4">
+          <legend className="mb-4 text-lg">Applicant</legend>
+          <Field id="name" label="Name">
+            <input id="name" name="name" required autoComplete="off" defaultValue={v.name} className={inputClass} />
+          </Field>
+          <Field id="email" label="Email address">
+            <input id="email" name="email" type="email" required autoComplete="off" defaultValue={v.email} className={inputClass} />
+          </Field>
+          <Field id="phone" label="Phone (optional)">
+            <input id="phone" name="phone" type="tel" autoComplete="off" defaultValue={v.phone} className={inputClass} />
+          </Field>
+        </fieldset>
+      </div>
 
       <FormError message={state.error} />
-      <Button type="submit" size="lg" className="h-11 text-base" disabled={pending}>
+      <Button type="submit" size="lg" className="h-11 self-start px-6 text-base" disabled={pending}>
         {pending ? "Booking…" : "Book viewing"}
       </Button>
     </form>

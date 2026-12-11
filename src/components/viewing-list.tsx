@@ -4,7 +4,7 @@ import { formatUkDate, formatUkTime } from "@/lib/time/uk-time";
 /** Read-only list of viewings grouped by UK date. */
 export function ViewingList({ viewings, emptyText }: { viewings: ViewingSummary[]; emptyText: string }) {
   if (viewings.length === 0) {
-    return <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">{emptyText}</p>;
+    return <p className="rounded-lg border border-dashed bg-card p-6 text-center text-sm text-muted-foreground">{emptyText}</p>;
   }
 
   const days = new Map<string, ViewingSummary[]>();
@@ -17,19 +17,19 @@ export function ViewingList({ viewings, emptyText }: { viewings: ViewingSummary[
     <div className="flex flex-col gap-6">
       {[...days].map(([day, items]) => (
         <section key={day}>
-          <h2 className="mb-2 text-sm font-semibold text-muted-foreground">{day}</h2>
+          <h2 className="mb-2 border-b pb-1.5 text-sm">{day}</h2>
           <ul className="flex flex-col gap-2">
             {items.map((v) => (
               <li
                 key={v.id}
-                className={`rounded-lg border bg-card p-3 ${v.status === "cancelled" ? "opacity-60" : ""}`}
+                className={`rounded-[5px] border bg-card px-3 py-2.5 ${v.status === "cancelled" ? "border-dashed bg-transparent text-muted-foreground" : ""}`}
               >
                 <div className="flex items-baseline justify-between gap-3">
-                  <span className="font-medium tabular-nums">
+                  <span className="text-muted-foreground">
                     {formatUkTime(v.startsAt)}–{formatUkTime(v.endsAt)}
                   </span>
                   {v.status === "cancelled" && (
-                    <span className="text-xs font-medium text-destructive">Cancelled</span>
+                    <span className="text-xs text-destructive">Cancelled</span>
                   )}
                 </div>
                 <p className="text-sm">

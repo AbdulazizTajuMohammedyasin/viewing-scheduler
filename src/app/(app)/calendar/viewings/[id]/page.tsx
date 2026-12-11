@@ -31,22 +31,22 @@ export default async function ViewingPage({ params, searchParams }: PageProps<"/
   const past = hasStarted(viewing.startsAt);
 
   return (
-    <div className="mx-auto flex max-w-lg flex-col gap-5">
+    <div className="mx-auto flex max-w-xl flex-col gap-5">
       <Link href={calendarHref({ view: "day", date, agentId: null }, today)} className="text-sm text-muted-foreground hover:underline">
         ← Back to {formatDateKey(date)}
       </Link>
       <div>
-        <h1 className="text-xl font-semibold">
+        <h1 className="text-3xl tracking-tight sm:text-4xl">
           {formatDateKey(date, "long")}, {time}–{formatUkTime(viewing.endsAt)}
         </h1>
-        <p className="text-sm text-muted-foreground">UK time</p>
+        <p className="mt-1.5 text-sm text-muted-foreground">UK time</p>
       </div>
       {notice && <NoticeMessage notice={notice} />}
       {cancelled && (
-        <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive">This viewing has been cancelled.</p>
+        <p className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">This viewing has been cancelled.</p>
       )}
 
-      <dl className="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-sm">
+      <dl className="grid grid-cols-[6.5rem_minmax(0,1fr)] rounded-lg border bg-card px-5 text-sm sm:px-6 [&>*]:border-t [&>*]:py-2.5 [&>*:nth-child(-n+2)]:border-t-0">
         <dt className="text-muted-foreground">Property</dt>
         <dd>
           {viewing.propertyAddress}, {viewing.propertyPostcode}
@@ -74,8 +74,8 @@ export default async function ViewingPage({ params, searchParams }: PageProps<"/
       {!cancelled && past && <p className="text-sm text-muted-foreground">This viewing has started or is over and can no longer be changed.</p>}
       {!cancelled && !past && (
         <>
-          <section aria-labelledby="link-heading" className="flex flex-col gap-2 border-t pt-5">
-            <h2 id="link-heading" className="text-base font-semibold">
+          <section aria-labelledby="link-heading" className="flex flex-col gap-2 rounded-lg border bg-card p-5 sm:p-6">
+            <h2 id="link-heading" className="text-lg">
               Applicant link
             </h2>
             <p className="text-sm text-muted-foreground">
@@ -84,13 +84,13 @@ export default async function ViewingPage({ params, searchParams }: PageProps<"/
             </p>
             <SendLinkForm viewingId={viewing.id} />
           </section>
-          <section aria-labelledby="move-heading" className="flex flex-col gap-3 border-t pt-5">
-            <h2 id="move-heading" className="text-base font-semibold">
+          <section aria-labelledby="move-heading" className="flex flex-col gap-3 rounded-lg border bg-card p-5 sm:p-6">
+            <h2 id="move-heading" className="text-lg">
               Move
             </h2>
             <MoveForm viewingId={viewing.id} date={date} time={time} agentId={viewing.agentId} agents={agents} />
           </section>
-          <section aria-label="Cancel" className="border-t pt-5">
+          <section aria-label="Cancel" className="rounded-lg border bg-card p-5 sm:p-6">
             <CancelViewing viewingId={viewing.id} />
           </section>
         </>

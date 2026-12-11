@@ -61,8 +61,8 @@ export function SuggestTimes({ formRef, showAgent }: { formRef: RefObject<HTMLFo
   }
 
   return (
-    <div className="flex flex-col gap-2">
-      <Button type="button" variant="outline" size="lg" className="h-11" onClick={ask} disabled={pending}>
+    <div className="flex flex-col gap-2 border-t pt-5">
+      <Button type="button" variant="outline" size="lg" className="h-11 self-start" onClick={ask} disabled={pending}>
         {pending ? "Finding times…" : "Suggest times"}
       </Button>
       <p className="text-sm text-muted-foreground">
@@ -74,7 +74,7 @@ export function SuggestTimes({ formRef, showAgent }: { formRef: RefObject<HTMLFo
         (result.suggestions.length === 0 ? (
           <p className="text-sm">No free times with enough travel time on this date. Try another date.</p>
         ) : (
-          <ol aria-label="Suggested times" className="flex flex-col gap-2">
+          <ol aria-label="Suggested times" className="flex flex-col divide-y border-y">
             {result.suggestions.map((s) => {
               const isPicked = picked?.agentId === s.agentId && picked.startsAt === s.startsAt;
               return (
@@ -83,9 +83,9 @@ export function SuggestTimes({ formRef, showAgent }: { formRef: RefObject<HTMLFo
                     type="button"
                     aria-pressed={isPicked}
                     onClick={() => pick(s, result.date)}
-                    className="w-full rounded-md border border-input px-3 py-2 text-left hover:bg-muted aria-pressed:border-primary aria-pressed:bg-primary/5"
+                    className="w-full border-l-3 border-transparent px-3 py-2.5 text-left transition-colors hover:bg-muted aria-pressed:border-mark aria-pressed:bg-mark/20 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
                   >
-                    <span className="block font-medium">
+                    <span className="block text-base">
                       {formatUkTime(s.startsAt)}
                       {showAgent && ` · ${s.agentName}`}
                     </span>

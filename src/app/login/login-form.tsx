@@ -13,7 +13,7 @@ export function LoginForm() {
   return (
     <form action={formAction} className="flex flex-col gap-4">
       <div className="flex flex-col gap-1.5">
-        <label htmlFor="email" className="text-sm font-medium">
+        <label htmlFor="email" className="text-sm text-muted-foreground">
           Email address
         </label>
         <input
@@ -27,7 +27,7 @@ export function LoginForm() {
         />
       </div>
       <div className="flex flex-col gap-1.5">
-        <label htmlFor="password" className="text-sm font-medium">
+        <label htmlFor="password" className="text-sm text-muted-foreground">
           Password
         </label>
         <input
@@ -40,7 +40,7 @@ export function LoginForm() {
         />
       </div>
       {state.error && (
-        <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
+        <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
           {state.error}
         </p>
       )}
