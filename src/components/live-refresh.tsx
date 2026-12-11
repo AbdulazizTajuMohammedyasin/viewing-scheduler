@@ -144,14 +144,24 @@ export function LiveRefresh() {
 
   const label = { connecting: "Connecting…", live: "Live", offline: "Offline: reload to update" }[connection];
   return (
-    <p data-live={connection} className="flex items-center gap-1.5 text-xs text-muted-foreground">
-      <span
-        aria-hidden
-        className={cn(
-          "size-2 rounded-full",
-          connection === "live" ? "bg-emerald-500" : connection === "offline" ? "bg-destructive" : "bg-muted-foreground/40",
+    <p
+      data-live={connection}
+      className={cn(
+        "flex h-7 shrink-0 items-center gap-2 rounded-full border bg-card px-3 text-xs font-medium shadow-soft",
+        connection === "live" ? "text-emerald-700" : connection === "offline" ? "text-destructive" : "text-muted-foreground",
+      )}
+    >
+      <span aria-hidden className="relative flex size-2">
+        {connection === "live" && (
+          <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-500/60 motion-reduce:hidden" />
         )}
-      />
+        <span
+          className={cn(
+            "relative inline-flex size-2 rounded-full",
+            connection === "live" ? "bg-emerald-500" : connection === "offline" ? "bg-destructive" : "bg-muted-foreground/40",
+          )}
+        />
+      </span>
       {label}
     </p>
   );

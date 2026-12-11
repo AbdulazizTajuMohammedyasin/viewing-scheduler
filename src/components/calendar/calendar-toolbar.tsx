@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { ChevronLeft, ChevronRight, Clock, Plus } from "lucide-react";
 import { AgentFilter } from "@/components/calendar/agent-filter";
 import { buttonVariants } from "@/components/ui/button";
 import { calendarHref, newViewingHref, stepDate, weekDates, type CalendarView } from "@/lib/calendar/calendar";
@@ -45,8 +45,8 @@ export function CalendarToolbar({
       href={href({ view: target })}
       aria-current={view === target ? "page" : undefined}
       className={cn(
-        "flex items-center px-3.5 text-sm",
-        view === target ? "bg-foreground text-background" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+        "flex items-center rounded-md px-3.5 text-sm font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+        view === target ? "bg-card text-foreground shadow-soft" : "text-muted-foreground hover:text-foreground",
       )}
     >
       {label}
@@ -56,7 +56,7 @@ export function CalendarToolbar({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <nav aria-label="Change dates" className="flex items-center gap-1">
+        <nav aria-label="Change dates" className="flex items-center gap-1.5">
           <Link href={href({ date: stepDate(date, view, -1) })} aria-label={`Previous ${unit}`} className={navButton}>
             <ChevronLeft />
           </Link>
@@ -67,9 +67,9 @@ export function CalendarToolbar({
             <ChevronRight />
           </Link>
         </nav>
-        <h2 className="text-lg tracking-tight">{title}</h2>
+        <h2 className="text-xl sm:text-[1.375rem]">{title}</h2>
         <div className="flex flex-wrap items-center gap-3 sm:ml-auto">
-          <div role="group" aria-label="Calendar view" className="flex h-10 overflow-hidden rounded-md border border-input bg-card">
+          <div role="group" aria-label="Calendar view" className="flex h-10 gap-0.5 rounded-lg bg-muted p-1">
             {toggle("day", "Day")}
             {toggle("week", "Week")}
           </div>
@@ -83,7 +83,8 @@ export function CalendarToolbar({
         </div>
       </div>
       {change && (
-        <p role="note" className="rounded-md border bg-card px-3 py-2 text-sm">
+        <p role="note" className="flex items-center gap-2 rounded-lg border border-mark bg-mark/25 px-3.5 py-2.5 text-sm">
+          <Clock className="size-4 shrink-0" aria-hidden="true" />
           The clocks go {change.direction} one hour on {formatDateKey(change.date)}. Times shown are UK time on each day.
         </p>
       )}

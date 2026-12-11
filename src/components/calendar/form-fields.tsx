@@ -2,12 +2,12 @@ import type { ReactNode } from "react";
 
 /** Shared look of the viewing forms; 16px text so phones do not zoom into fields. */
 export const inputClass =
-  "h-11 w-full rounded-md border border-input bg-card px-3 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
+  "h-11 w-full rounded-lg border border-input bg-card px-3 text-base shadow-soft outline-none transition-[border-color,box-shadow] hover:border-foreground/25 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-mark/70";
 
 export function Field({ id, label, children }: { id: string; label: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-sm text-muted-foreground">
+      <label htmlFor={id} className="text-sm font-medium">
         {label}
       </label>
       {children}
@@ -39,7 +39,7 @@ export function TimeSelect({ id, defaultValue }: { id: string; defaultValue?: st
 export function FormError({ message }: { message?: string }) {
   if (!message) return null;
   return (
-    <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+    <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 px-3.5 py-2.5 text-sm text-destructive">
       {message}
     </p>
   );

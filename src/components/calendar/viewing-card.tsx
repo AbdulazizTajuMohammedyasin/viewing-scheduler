@@ -5,18 +5,27 @@ import { formatUkTime } from "@/lib/time/uk-time";
 import { cn } from "@/lib/utils";
 
 /**
- * Three styles for the small initials square that tells agents apart in the
- * admin's calendar (black, outlined, light), repeated if there are more agents.
- * It is a visual aid only: the agent's name is in the card's description.
+ * Soft tints that tell agents apart in the admin's calendar (fill, ink and a
+ * dot), repeated if there are more agents. A visual aid only: the agent's name
+ * is in each card's description and in the key above the calendar.
  */
-const MARK_STYLES = [
-  "bg-foreground text-background",
-  "border border-foreground text-foreground",
-  "bg-muted text-foreground",
-];
+const TONES = {
+  "1": { card: "bg-agent-1 text-agent-1-ink", dot: "bg-agent-1-dot", mark: "bg-white/80 text-agent-1-ink ring-1 ring-agent-1-dot/40" },
+  "2": { card: "bg-agent-2 text-agent-2-ink", dot: "bg-agent-2-dot", mark: "bg-white/80 text-agent-2-ink ring-1 ring-agent-2-dot/40" },
+  "3": { card: "bg-agent-3 text-agent-3-ink", dot: "bg-agent-3-dot", mark: "bg-white/80 text-agent-3-ink ring-1 ring-agent-3-dot/40" },
+  "4": { card: "bg-agent-4 text-agent-4-ink", dot: "bg-agent-4-dot", mark: "bg-white/80 text-agent-4-ink ring-1 ring-agent-4-dot/40" },
+  "5": { card: "bg-agent-5 text-agent-5-ink", dot: "bg-agent-5-dot", mark: "bg-white/80 text-agent-5-ink ring-1 ring-agent-5-dot/40" },
+} as const;
+type Tone = keyof typeof TONES;
+const TONE_KEYS = Object.keys(TONES) as Tone[];
 
+function tone(mark: string | undefined) {
+  return TONES[(mark as Tone) in TONES ? (mark as Tone) : "1"];
+}
+
+/** Each agent's tint, by position in the list ("1" … "5"). */
 export function agentMarks(agentIds: readonly string[]): Record<string, string> {
-  return Object.fromEntries(agentIds.map((id, i) => [id, MARK_STYLES[i % MARK_STYLES.length]]));
+  return Object.fromEntries(agentIds.map((id, i) => [id, TONE_KEYS[i % TONE_KEYS.length]]));
 }
 
 /** "Tom Fletcher" → "TF". */
@@ -25,20 +34,25 @@ function initials(name: string): string {
   return (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
 }
 
-/** The agent's initials in a small square; hidden from screen readers, which read the full name. */
+/** The agent's initials on their tint; hidden from screen readers, which read the full name. */
 export function AgentMark({ name, style, size = "sm" }: { name: string; style?: string; size?: "sm" | "md" }) {
   return (
     <span
       aria-hidden="true"
       className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-[4px] leading-none tracking-wide",
-        size === "sm" ? "size-5 text-[10px]" : "size-6 text-[11px]",
-        style ?? MARK_STYLES[0],
+        "inline-flex shrink-0 items-center justify-center rounded-full font-semibold leading-none tracking-tight",
+        size === "sm" ? "size-5 text-[9px]" : "size-7 text-[10.5px]",
+        tone(style).mark,
       )}
     >
       {initials(name)}
     </span>
   );
+}
+
+/** A small dot in the agent's colour, for keys and lists. */
+export function AgentDot({ style }: { style?: string }) {
+  return <span aria-hidden="true" className={cn("inline-block size-2 shrink-0 rounded-full", tone(style).dot)} />;
 }
 
 /** Everything about a viewing in one sentence, for screen readers and the hover tooltip. */
@@ -73,6 +87,7 @@ export function ViewingCard({
   const cancelled = v.status === "cancelled";
   const people = [showAgent && v.agentName, v.applicantName].filter(Boolean).join(" · ");
   const description = describe(v);
+  const tint = tone(showAgent ? mark : "1");
 
   return (
     <article
@@ -81,9 +96,9 @@ export function ViewingCard({
       data-status={v.status}
       data-viewing-id={v.id}
       className={cn(
-        "relative rounded-[5px] border bg-card transition-colors hover:border-foreground/40",
-        compact ? "px-1.5 py-1 text-xs leading-snug" : "px-3 py-2 text-sm",
-        cancelled && "border-dashed bg-transparent text-muted-foreground",
+        "relative rounded-md transition-[box-shadow,translate] duration-150 hover:-translate-y-px hover:shadow-lift motion-reduce:hover:translate-y-0",
+        compact ? "px-2 py-1.5 text-xs leading-snug" : "px-3 py-2.5 text-sm",
+        cancelled ? "border border-dashed bg-transparent text-muted-foreground" : [tint.card, "ring-1 ring-black/[0.06] ring-inset"],
       )}
     >
       {/* The whole card opens the viewing; the link's name is the full description.
@@ -95,30 +110,27 @@ export function ViewingCard({
         href={viewingHref(v.id)}
         prefetch={false}
         aria-label={`Open viewing: ${description}`}
-        className="absolute inset-0 rounded-[5px] outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="absolute inset-0 rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
       />
       {compact ? (
-        <div className="flex items-start gap-1.5">
-          {showAgent && <AgentMark name={v.agentName} style={mark} />}
-          <div className="min-w-0">
-            <p className={cn("truncate", cancelled && "line-through")}>{v.propertyAddress}</p>
-            {v.applicantName && <p className="truncate text-muted-foreground">{v.applicantName}</p>}
-          </div>
+        <div className="min-w-0">
+          <p className={cn("truncate font-medium", cancelled && "line-through")}>{v.propertyAddress}</p>
+          {v.applicantName && <p className="truncate opacity-70">{v.applicantName}</p>}
         </div>
       ) : (
-        <div className="flex items-start gap-2.5">
+        <div className="flex items-start gap-3">
           {showAgent && <AgentMark name={v.agentName} style={mark} size="md" />}
           <div className="min-w-0 flex-1">
             <div className="flex items-baseline justify-between gap-2">
-              <span className={cn("text-muted-foreground", cancelled && "line-through")}>
+              <span className={cn("text-xs font-semibold opacity-75", cancelled && "line-through")}>
                 {formatUkTime(v.startsAt)}–{formatUkTime(v.endsAt)}
               </span>
-              {cancelled && <span className="text-xs text-destructive">Cancelled</span>}
+              {cancelled && <span className="text-xs font-medium text-destructive">Cancelled</span>}
             </div>
-            <p className={cn("break-words text-foreground", cancelled && "text-muted-foreground line-through")}>
+            <p className={cn("font-medium break-words", cancelled && "text-muted-foreground line-through")}>
               {v.propertyAddress}, {v.propertyPostcode}
             </p>
-            {people && <p className="text-muted-foreground">{people}</p>}
+            {people && <p className="opacity-70">{people}</p>}
           </div>
         </div>
       )}

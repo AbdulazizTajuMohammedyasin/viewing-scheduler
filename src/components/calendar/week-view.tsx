@@ -39,17 +39,35 @@ function dayLink(date: DateKey, today: DateKey, agentId: string | null) {
   return calendarHref({ view: "day", date, agentId }, today);
 }
 
+/** "Mon 7 Dec": the weekday quiet, the date strong, today on the highlighter. */
+function DayLabel({ date, today }: { date: DateKey; today: DateKey }) {
+  const [weekday, ...rest] = formatDateKey(date).split(" ");
+  return (
+    <>
+      <span className="text-muted-foreground">{weekday}</span>{" "}
+      <span
+        className={cn(
+          "rounded-md px-1.5 py-0.5 font-semibold",
+          date === today ? "bg-mark text-mark-foreground" : "text-foreground",
+        )}
+      >
+        {rest.join(" ")}
+      </span>
+    </>
+  );
+}
+
 function WeekGrid({ dates, slots, cells, today, agentId, showAgent, marks }: WeekProps) {
   const hasToday = dates.includes(today);
   return (
-    <div className="overflow-hidden rounded-lg border bg-card">
+    <div className="overflow-hidden rounded-xl border bg-card shadow-soft">
       <table className="w-full table-fixed border-collapse text-xs">
         <caption className="sr-only">
           Viewings from {formatDateKey(dates[0], "long")} to {formatDateKey(dates[6], "long")}, UK time
         </caption>
         <thead>
           <tr>
-            <th scope="col" className="w-14 border-b">
+            <th scope="col" className="w-16 border-b">
               <span className="sr-only">Time</span>
             </th>
             {dates.map((date) => (
@@ -57,17 +75,14 @@ function WeekGrid({ dates, slots, cells, today, agentId, showAgent, marks }: Wee
                 key={date}
                 scope="col"
                 aria-current={date === today ? "date" : undefined}
-                className="border-b border-l px-1 py-3 text-sm font-normal"
+                className="border-b border-l px-2 py-2.5 text-left text-sm font-normal"
               >
                 <Link
                   href={dayLink(date, today, agentId)}
                   prefetch={false}
-                  className={cn(
-                    "rounded-[4px] px-1.5 py-0.5 hover:underline",
-                    date === today ? "bg-mark text-mark-foreground" : "text-foreground",
-                  )}
+                  className="group/day inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
                 >
-                  {formatDateKey(date)}
+                  <DayLabel date={date} today={today} />
                 </Link>
               </th>
             ))}
@@ -81,20 +96,22 @@ function WeekGrid({ dates, slots, cells, today, agentId, showAgent, marks }: Wee
                 <th
                   scope="row"
                   className={cn(
-                    "border-t px-2 pt-1.5 text-right align-top font-normal",
-                    slot.endsWith(":30") ? "border-t-border/50 text-muted-foreground/70" : "text-muted-foreground",
+                    "border-t px-2.5 pt-1.5 text-right align-top text-[11px] font-medium",
+                    slot.endsWith(":30") ? "border-t-border/40 text-muted-foreground/60" : "text-muted-foreground",
                   )}
                 >
-                  <span className={cn(now && "rounded-[3px] bg-mark px-1 py-0.5 text-mark-foreground")}>{slot}</span>
+                  <span className={cn(now && "rounded-[4px] bg-now px-1 py-0.5 text-white")}>{slot}</span>
                 </th>
-                {dates.map((date) => (
+                {dates.map((date, i) => (
                   <td
                     key={date}
                     data-slot={slot}
                     className={cn(
                       "group h-12 border-t border-l p-1 align-top",
-                      slot.endsWith(":30") && "border-t-border/50",
-                      date === today && "bg-mark/[0.07]",
+                      slot.endsWith(":30") && "border-t-border/40",
+                      i >= 5 && "bg-muted/35",
+                      date === today && "bg-mark/[0.06]",
+                      now && date === today && "shadow-[inset_0_2px_0_var(--now)]",
                     )}
                   >
                     <div className="flex flex-col gap-1">
@@ -107,7 +124,7 @@ function WeekGrid({ dates, slots, cells, today, agentId, showAgent, marks }: Wee
                           href={newViewingHref({ date, time: slot, agentId })}
                           prefetch={false}
                           aria-label={`Book a viewing at ${slot} on ${formatDateKey(date, "long")}`}
-                          className="flex h-6 items-center justify-center rounded-[4px] text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-muted hover:text-foreground focus-visible:opacity-100"
+                          className="flex h-6 items-center justify-center rounded-md border border-dashed border-transparent text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:border-input hover:bg-card hover:text-foreground focus-visible:opacity-100"
                         >
                           <Plus className="size-3.5" />
                         </Link>
@@ -131,21 +148,18 @@ function WeekList({ dates, viewings, today, agentId, showAgent, marks }: WeekPro
         const items = viewings.filter((v) => ukDateKey(v.startsAt) === date);
         return (
           <section key={date} aria-label={formatDateKey(date, "long")}>
-            <h3 className="mb-2 flex items-center gap-2 border-b pb-1.5 text-sm">
+            <h3 className="mb-2 flex items-center gap-2 text-sm">
               <Link
                 href={dayLink(date, today, agentId)}
                 prefetch={false}
-                className={cn(
-                  "rounded-[4px] hover:underline",
-                  date === today ? "bg-mark px-1.5 py-0.5 text-mark-foreground" : "text-foreground",
-                )}
+                className="inline-flex items-center gap-1.5 rounded-md py-0.5 hover:underline"
               >
-                {formatDateKey(date)}
+                <DayLabel date={date} today={today} />
               </Link>
               {date === today && <span className="text-muted-foreground">Today</span>}
             </h3>
             {items.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No viewings.</p>
+              <p className="rounded-lg border border-dashed px-3 py-2.5 text-sm text-muted-foreground">No viewings.</p>
             ) : (
               <div className="flex flex-col gap-1.5">
                 {items.map((v) => (

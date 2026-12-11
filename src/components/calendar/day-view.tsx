@@ -32,8 +32,12 @@ export function DayView({
 
   return (
     <section aria-label={`Viewings on ${longDate}`} className="flex flex-col gap-2">
-      {count === 0 && <p className="text-sm text-muted-foreground">No viewings on this day.</p>}
-      <ol className="divide-y overflow-hidden rounded-lg border bg-card">
+      {count === 0 && (
+        <p className="rounded-lg border border-dashed bg-card/60 px-4 py-3 text-sm text-muted-foreground">
+          No viewings on this day.
+        </p>
+      )}
+      <ol className="divide-y overflow-hidden rounded-xl border bg-card shadow-soft">
         {slots.map((slot) => {
           const items = cells.get(cellKey(date, slot)) ?? [];
           const now = isCurrentSlot(date, slot);
@@ -43,13 +47,13 @@ export function DayView({
               data-slot={slot}
               className={cn(
                 "grid min-h-12 grid-cols-[3.5rem_minmax(0,1fr)_2.75rem] items-start gap-2 py-1.5 pr-1.5 pl-3",
-                now && "bg-mark/[0.12]",
+                now && "bg-mark/[0.14] shadow-[inset_0_2px_0_var(--now)]",
               )}
             >
               <span
                 className={cn(
-                  "justify-self-start pt-2 text-xs",
-                  now ? "rounded-[3px] bg-mark px-1 text-mark-foreground" : "text-muted-foreground",
+                  "justify-self-start pt-2 text-xs font-medium",
+                  now ? "rounded-[4px] bg-now px-1 text-white" : "text-muted-foreground",
                   items.length > 0 && !now && "text-foreground",
                 )}
               >
@@ -65,7 +69,7 @@ export function DayView({
                   href={newViewingHref({ date, time: slot, agentId })}
                   prefetch={false}
                   aria-label={`Book a viewing at ${slot} on ${longDate}`}
-                  className="flex size-11 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                  className="flex size-11 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-mark hover:text-mark-foreground"
                 >
                   <Plus className="size-4" />
                 </Link>

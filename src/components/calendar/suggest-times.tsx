@@ -3,6 +3,7 @@
 import { useEffect, useState, useTransition, type RefObject } from "react";
 import { suggestTimes } from "@/app/(app)/calendar/actions";
 import { FormError } from "@/components/calendar/form-fields";
+import { Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { travelNote, type Suggestion } from "@/lib/calendar/suggestions";
 import { formatUkTime } from "@/lib/time/uk-time";
@@ -61,35 +62,45 @@ export function SuggestTimes({ formRef, showAgent }: { formRef: RefObject<HTMLFo
   }
 
   return (
-    <div className="flex flex-col gap-2 border-t pt-5">
-      <Button type="button" variant="outline" size="lg" className="h-11 self-start" onClick={ask} disabled={pending}>
+    <div className="flex flex-col gap-3">
+      <div>
+        <h2 className="text-lg">Suggested times</h2>
+        <p className="text-sm text-muted-foreground">
+          The three best times for this property and date, leaving the agent time to travel between viewings.
+        </p>
+      </div>
+      <Button type="button" variant="outline" size="lg" className="h-11 w-full" onClick={ask} disabled={pending}>
+        <Sparkles aria-hidden="true" className={pending ? "animate-spin motion-reduce:animate-none" : undefined} />
         {pending ? "Finding times…" : "Suggest times"}
       </Button>
-      <p className="text-sm text-muted-foreground">
-        The three best times for this property and date, leaving the agent time to travel between viewings.
-      </p>
       <FormError message={error} />
 
       {result &&
         (result.suggestions.length === 0 ? (
           <p className="text-sm">No free times with enough travel time on this date. Try another date.</p>
         ) : (
-          <ol aria-label="Suggested times" className="flex flex-col divide-y border-y">
-            {result.suggestions.map((s) => {
+          <ol aria-label="Suggested times" className="flex flex-col gap-2">
+            {result.suggestions.map((s, i) => {
               const isPicked = picked?.agentId === s.agentId && picked.startsAt === s.startsAt;
               return (
-                <li key={`${s.agentId}-${s.startsAt}`}>
+                <li key={`${s.agentId}-${s.startsAt}`} className="rise" style={{ "--i": i } as React.CSSProperties}>
                   <button
                     type="button"
                     aria-pressed={isPicked}
                     onClick={() => pick(s, result.date)}
-                    className="w-full border-l-3 border-transparent px-3 py-2.5 text-left transition-colors hover:bg-muted aria-pressed:border-mark aria-pressed:bg-mark/20 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                    className="group/option relative w-full rounded-lg border bg-card py-3 pr-3 pl-11 text-left transition-[border-color,background-color,box-shadow,translate] hover:-translate-y-px hover:border-foreground/25 hover:shadow-lift focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:border-foreground aria-pressed:bg-mark/30 motion-reduce:hover:translate-y-0"
                   >
-                    <span className="block text-base">
+                    <span className="block text-base font-semibold">
                       {formatUkTime(s.startsAt)}
                       {showAgent && ` · ${s.agentName}`}
                     </span>
                     <span className="block text-sm text-muted-foreground">{travelNote(s)}</span>
+                    <b
+                      aria-hidden="true"
+                      className="absolute top-3.5 left-3 flex size-6 items-center justify-center rounded-md bg-muted text-xs font-semibold group-aria-pressed/option:bg-foreground group-aria-pressed/option:text-mark"
+                    >
+                      {i + 1}
+                    </b>
                   </button>
                 </li>
               );
