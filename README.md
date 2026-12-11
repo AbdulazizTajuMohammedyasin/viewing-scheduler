@@ -406,6 +406,10 @@ The calendar, booking, auth and applicant files also check that the pages do not
 - An applicant can move a viewing only to another free time with the same agent at the same property.
 - Travel time between two properties is estimated from the straight-line distance at 15 km/h plus 10 minutes. An agent's first viewing of the day needs no travel time before it, because the app does not know where the agent starts the day.
 
+## What broke and why
+
+The problems found while building the app, why they happened and how they were fixed, are described in [WHAT_BROKE.md](WHAT_BROKE.md).
+
 ## Known limitations
 
 - **Live updates without a login:** a client that has only the public key (which every page contains) and no login can subscribe to changes of `viewings`. For each change it receives an empty "401 Unauthorized" notice: no ids, agency, times or names, only the fact that some viewing somewhere changed. Signed-in users of other agencies do not receive even that.
