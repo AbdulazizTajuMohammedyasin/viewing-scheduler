@@ -79,6 +79,7 @@ export function ViewingCard({
       aria-label={description}
       title={description}
       data-status={v.status}
+      data-viewing-id={v.id}
       className={cn(
         "relative rounded-[5px] border bg-card transition-colors hover:border-foreground/40",
         compact ? "px-1.5 py-1 text-xs leading-snug" : "px-3 py-2 text-sm",

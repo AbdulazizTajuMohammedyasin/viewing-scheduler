@@ -75,6 +75,8 @@ test("changes appear in other open windows without reloading, and only in the sa
   await watch(otherAgency, DEMO.otherAgencyAdmin);
   const card = watcher.locator('li[data-slot="10:00"]').getByRole("article");
   await expect(card).toHaveCount(0);
+  // Opening the calendar marks nothing as changed.
+  await expect(watcher.locator("[data-changed]")).toHaveCount(0);
 
   // The agent books in their own window.
   await signInAs(agent, DEMO.agent);
@@ -84,10 +86,14 @@ test("changes appear in other open windows without reloading, and only in the sa
   await agent.getByLabel("Email address").fill(`${prefix}live.update@example.com`);
   await agent.getByRole("button", { name: "Book viewing" }).click();
   await expect(agent.getByRole("status")).toHaveText("Viewing booked.");
+  // The agent's own booking is not marked as someone else's change.
+  await expect(agent.locator("[data-changed]")).toHaveCount(0);
 
-  // The admin's window shows it without a reload.
+  // The admin's window shows it without a reload, marked as just changed.
   await expect(card).toHaveAttribute("aria-label", /agent Tom Fletcher, applicant Live Update$/, { timeout: 10_000 });
   await expect(card).toHaveAttribute("data-status", "scheduled");
+  await expect(card).toHaveAttribute("data-changed", "");
+  await expect(watcher.locator("[data-changed]")).toHaveCount(1);
 
   // The agent cancels; the admin's window follows.
   await agent.locator('li[data-slot="10:00"]').getByRole("link", { name: /^Open viewing/ }).click();

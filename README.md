@@ -167,7 +167,7 @@ How isolation works:
   | Viewings | all in agency | own viewings | viewings of own properties |
 
   A row the user may not see behaves as if it does not exist: asking for another agency's record by its id returns nothing. A login without a profile sees nothing.
-- **Live updates follow the same rules.** The calendar and the landlord's list listen for new and changed viewings through Supabase Realtime, signed in with the user's own login. Before Realtime sends a change, it checks the row against that user's row level security policies, so a browser only hears about viewings it may read: another agency's changes never reach it. On a change, the page is loaded again from the server; the change itself is only the signal. The "Live" label next to the page title shows the connection; after a dropped connection comes back, the page reloads its data once to catch up.
+- **Live updates follow the same rules.** The calendar and the landlord's list listen for new and changed viewings through Supabase Realtime, signed in with the user's own login. Before Realtime sends a change, it checks the row against that user's row level security policies, so a browser only hears about viewings it may read: another agency's changes never reach it. On a change, the page is loaded again from the server; the change itself is only the signal. In the calendar, a viewing that was booked, moved or cancelled by someone else since the page was last loaded briefly gets a highlighter background that fades out (without the fade when the system asks for reduced motion); opening a page or moving to other dates marks nothing. The "Live" label next to the page title shows the connection; after a dropped connection comes back, the page reloads its data once to catch up.
 
 Migrations live in `supabase/migrations` and are applied in order by a one-off `migrate` container on every `docker compose up`. A file that is already applied is skipped, and only one migration run can work at a time (Postgres advisory lock). To apply new migrations to a running stack: `npm run db:migrate`.
 
@@ -273,6 +273,8 @@ Each test file creates its own throwaway data and removes it when it finishes; t
 
 They give the same results when run with the computer set to another time zone, for example `TZ=America/New_York`.
 
+`tests/live-changes.test.ts` checks which viewings the calendar marks after a live refresh: none on the first load or when nothing changed; new, moved, reassigned and cancelled ones otherwise.
+
 `tests/realtime.test.ts` checks who hears about live changes. It creates two throwaway agencies and lets eight listeners subscribe to every change of `viewings`:
 
 - the admin, both agents and the landlord of agency A;
@@ -363,7 +365,7 @@ It books on a day six weeks ahead (one day for the desktop run and another for t
 
 `e2e/live.spec.ts` opens three windows. It checks that:
 
-- an agent's booking and cancellation appear in the agency admin's open calendar without a reload;
+- an agent's booking and cancellation appear in the agency admin's open calendar without a reload, and the new viewing is marked as just changed there but not in the agent's own window;
 - an admin of the other agency, watching the same day, receives no change message over the WebSocket at all;
 - a click on "Next week" still takes effect while changes keep arriving every 300 ms and the page loads slowly (3 s). Before this was fixed, a live refresh replaced the navigation that was loading, and the click was lost.
 

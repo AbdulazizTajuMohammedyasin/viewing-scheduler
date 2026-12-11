@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { CalendarToolbar } from "@/components/calendar/calendar-toolbar";
 import { DayView } from "@/components/calendar/day-view";
+import { LiveChanges } from "@/components/calendar/live-changes";
 import { AgentMark, agentMarks } from "@/components/calendar/viewing-card";
 import { WeekView } from "@/components/calendar/week-view";
 import { LiveRefresh } from "@/components/live-refresh";
@@ -14,6 +15,7 @@ import {
   weekDates,
   type CalendarView,
 } from "@/lib/calendar/calendar";
+import { viewingVersions } from "@/lib/calendar/live-changes";
 import { viewingsBetween, visibleAgents } from "@/lib/data/viewings";
 import { ukDayRange, ukToday } from "@/lib/time/uk-time";
 
@@ -84,6 +86,8 @@ export default async function CalendarPage({ searchParams }: PageProps<"/calenda
           <p className="mt-1.5 text-sm text-muted-foreground">All times are UK time.</p>
         </div>
         <LiveRefresh />
+        {/* A new key for other dates, view or agent: only live changes are marked, not navigation. */}
+        <LiveChanges key={`${state.view}|${state.date}|${state.agentId}`} versions={viewingVersions(viewings)} />
       </div>
       {showAgent && agents.length > 0 && (
         // Key for the initials squares on the viewings (the full name is also in each viewing's description).

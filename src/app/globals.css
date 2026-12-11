@@ -124,6 +124,25 @@
   --sidebar-ring: oklch(0.556 0 0);
 }
 
+/* A viewing someone else just changed (live-changes.tsx): a highlighter wash
+   that fades back to the card's own background. With reduced motion it is
+   shown, then removed, without the fade. */
+@keyframes viewing-changed {
+  from {
+    background-color: var(--mark);
+  }
+}
+
+[data-changed] {
+  animation: viewing-changed 2.5s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-changed] {
+    animation-timing-function: steps(1, jump-end);
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
