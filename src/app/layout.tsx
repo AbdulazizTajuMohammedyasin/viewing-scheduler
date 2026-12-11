@@ -1,12 +1,21 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Cal_Sans, Geist_Mono, Inter } from "next/font/google";
 import { SupabaseConfigProvider } from "@/components/supabase-config-provider";
 import { getSupabasePublicConfig } from "@/lib/supabase/public-config";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+// Inter for text, Cal Sans for headings (h1, h2), Geist Mono for codes.
+const inter = Inter({
+  variable: "--font-inter",
   subsets: ["latin"],
+});
+
+const calSans = Cal_Sans({
+  variable: "--font-cal-sans",
+  weight: "400",
+  subsets: ["latin"],
+  // next/font has no size data for Cal Sans to tune a fallback font with.
+  adjustFontFallback: false,
 });
 
 const geistMono = Geist_Mono({
@@ -26,7 +35,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en-GB"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${inter.variable} ${calSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
         <SupabaseConfigProvider config={supabaseConfig}>{children}</SupabaseConfigProvider>
