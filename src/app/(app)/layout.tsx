@@ -1,5 +1,5 @@
-import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { MainNav } from "@/components/main-nav";
 import { logout } from "@/app/login/actions";
 import { requireUser } from "@/lib/auth/current-user";
 
@@ -11,34 +11,23 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
 
   return (
     <div className="flex min-h-full flex-1 flex-col">
-      <header className="border-b bg-background">
-        <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-3 px-4 py-3">
+      <header className="border-b bg-card">
+        <div className="mx-auto flex h-15 w-full max-w-7xl items-center gap-4 px-4 sm:gap-10 sm:px-8">
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold">{user.agencyName}</p>
+            <p className="truncate text-[1.0625rem] leading-tight">{user.agencyName}</p>
             <p className="truncate text-xs text-muted-foreground">
               {user.fullName} · {ROLE_LABEL[user.role]}
             </p>
           </div>
-          <div className="flex shrink-0 items-center gap-1">
-            {user.role === "admin" && (
-              <nav aria-label="Main" className="flex items-center">
-                <Link href="/calendar" className="rounded-md px-2 py-1.5 text-sm hover:bg-muted">
-                  Calendar
-                </Link>
-                <Link href="/audit" className="rounded-md px-2 py-1.5 text-sm hover:bg-muted">
-                  Audit log
-                </Link>
-              </nav>
-            )}
-            <form action={logout}>
-              <Button type="submit" variant="outline" size="sm">
-                Sign out
-              </Button>
-            </form>
-          </div>
+          {user.role === "admin" && <MainNav />}
+          <form action={logout} className="ml-auto shrink-0">
+            <Button type="submit" variant="ghost" size="sm" className="-mr-2 sm:mr-0">
+              Sign out
+            </Button>
+          </form>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6">{children}</main>
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-8 sm:py-9">{children}</main>
     </div>
   );
 }
