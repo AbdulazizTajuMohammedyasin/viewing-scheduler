@@ -53,9 +53,9 @@ test("an admin sees who booked and who cancelled a viewing, newest first", async
     .filter({ has: page.locator(`a[href="/calendar/viewings/${rows[0].id}"]`) });
   const actions = await mine.evaluateAll((items) => items.map((item) => item.getAttribute("data-action")));
   expect(actions).toEqual(["cancelled", "link_sent", "booked"]);
-  await expect(mine.first()).toContainText("Cancelled");
+  await expect(mine.first()).toContainText("cancelled");
   await expect(mine.first()).toContainText("27 Millpond Street, E3 4QP");
-  await expect(mine.last()).toContainText("Booked");
+  await expect(mine.last()).toContainText("booked");
   await expect(mine.last()).toContainText(`${formatDateKey(day)} 10:00, Tom Fletcher`);
   await expectNoHorizontalScroll(page);
 });
